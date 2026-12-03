@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+*.user
+/engines/
+/publish/
+/Releases/
+.DS_Store
