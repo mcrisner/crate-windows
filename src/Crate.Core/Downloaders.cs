@@ -76,12 +76,8 @@ public static class Downloaders
     static readonly object archiveGate = new();
     public static void Forget(TrackMetadata m)
     {
-        var (file, keys) = m.Source switch
-        {
-            SourceKind.spotify => (Paths.SpotdlArchive, new[] { m.SourceURL, m.SourceID }),
-            SourceKind.soundcloud => (Paths.ScdlArchive, [m.SourceID]),
-            _ => (Paths.SpotdlArchive, [m.MatchURL]),
-        };
+        string file = m.Source == SourceKind.soundcloud ? Paths.ScdlArchive : Paths.SpotdlArchive;
+        string?[] keys = m.Source switch { SourceKind.spotify => [m.SourceURL, m.SourceID], SourceKind.soundcloud => [m.SourceID], _ => [m.MatchURL] };
         var k = keys.Where(s => !string.IsNullOrEmpty(s)).Select(s => s!).ToList();
         if (k.Count == 0) return;
         lock (archiveGate)
