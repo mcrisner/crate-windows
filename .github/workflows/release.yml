@@ -53,6 +53,23 @@ jobs:
           Copy-Item $env:CRATE_ENGINES_DIR publish/engines -Recurse
           if (-not (Test-Path publish/Crate.exe)) { throw 'Crate.exe missing' }
 
+      - name: Sizes
+        run: |
+          function MB($b) { '{0,8:N1} MB' -f ($b / 1MB) }
+          $all = Get-ChildItem publish -Recurse -File
+          "Total $(MB ($all | Measure-Object Length -Sum).Sum) in $($all.Count) files"
+          $all | Group-Object { $_.FullName.Substring((Resolve-Path publish).Path.Length + 1).Split('\')[0..1] -join '\' } |
+            ForEach-Object { [pscustomobject]@{ Size = ($_.Group | Measure-Object Length -Sum).Sum; Path = $_.Name } } |
+            Sort-Object Size -Descending | Select-Object -First 40 | ForEach-Object { "$(MB $_.Size)  $($_.Path)" }
+          "--- largest files"
+          $all | Sort-Object Length -Descending | Select-Object -First 40 | ForEach-Object { "$(MB $_.Length)  $($_.FullName.Substring((Resolve-Path publish).Path.Length + 1))" }
+          "--- python Lib top folders"
+          Get-ChildItem publish/engines/python/Lib -Directory | ForEach-Object { [pscustomobject]@{ Size = (Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum; Path = $_.Name } } |
+            Sort-Object Size -Descending | Select-Object -First 25 | ForEach-Object { "$(MB $_.Size)  $($_.Path)" }
+          "--- site-packages"
+          Get-ChildItem publish/engines/python/Lib/site-packages -Directory | ForEach-Object { [pscustomobject]@{ Size = (Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum; Path = $_.Name } } |
+            Sort-Object Size -Descending | Select-Object -First 25 | ForEach-Object { "$(MB $_.Size)  $($_.Path)" }
+
       - name: Start the app for 20 seconds
         run: |
           $p = Start-Process publish/Crate.exe -PassThru
