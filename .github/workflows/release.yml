@@ -1,0 +1,84 @@
+# Every push to main: tests and a full build. A tag vX.Y.Z also publishes a release.
+name: Build and release
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: ${{ github.ref }}
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Version
+        run: |
+          $v = '0.0.0'
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Tags must look like v1.2.3" }
+            $v = $Matches[1]
+            $min = (Get-Content min-version.txt -Raw).Trim()
+            if ($min -notmatch '^\d+\.\d+\.\d+$') { throw "min-version.txt must hold a version like 1.2.3" }
+            if ([version]$min -gt [version]$v) { throw "min-version.txt ($min) is newer than this release ($v)" }
+          }
+          "VERSION=$v" >> $env:GITHUB_ENV
+
+      - name: Engines
+        run: |
+          ./tools/fetch-engines.ps1 -Out "$env:RUNNER_TEMP/engines"
+          "CRATE_ENGINES_DIR=$env:RUNNER_TEMP\engines" >> $env:GITHUB_ENV
+
+      - name: Tests
+        run: dotnet test tests/Crate.Core.Tests -c Release --logger "console;verbosity=normal"
+
+      - name: Publish
+        run: |
+          dotnet publish src/Crate.App -c Release -r win-x64 --self-contained -p:Platform=x64 -p:Version=$env:VERSION -p:UpdateUrl=https://github.com/$env:GITHUB_REPOSITORY -o publish
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item $env:CRATE_ENGINES_DIR publish/engines -Recurse
+          if (-not (Test-Path publish/Crate.exe)) { throw 'Crate.exe missing' }
+
+      - name: Start the app for 20 seconds
+        run: |
+          $p = Start-Process publish/Crate.exe -PassThru
+          Start-Sleep 20
+          $log = "$env:LOCALAPPDATA/Crate/crash.log"
+          if (Test-Path $log) { Get-Content $log; throw 'Crate logged a crash' }
+          if ($p.HasExited) { throw "Crate exited with $($p.ExitCode)" }
+          Stop-Process $p -Force
+
+      - name: Package
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet tool install -g vpk --version 1.2.161
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $repo = "https://github.com/$env:GITHUB_REPOSITORY"
+          git fetch --tags --force
+          $notes = (git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' $env:GITHUB_REF_NAME) -join "`n"
+          "$($notes.Trim())`n`nmin-version: $((Get-Content min-version.txt -Raw).Trim())" | Set-Content notes.md -Encoding utf8
+          # The previous release is what the small delta update is made from.
+          $count = [int](gh release list --limit 5 --exclude-drafts --json tagName --jq 'length')
+          if ($count -gt 0) {
+            vpk download github --repoUrl $repo --token $env:GH_TOKEN -o releases
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          vpk pack --packId CrateForWindows --packVersion $env:VERSION --packDir publish --mainExe Crate.exe --packTitle Crate --icon src/Crate.App/Assets/Crate.ico --releaseNotes notes.md --framework vcredist143-x64 -o releases
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          vpk upload github --repoUrl $repo --token $env:GH_TOKEN --publish --releaseName "Crate $env:VERSION" --tag $env:GITHUB_REF_NAME -o releases
+          exit $LASTEXITCODE
