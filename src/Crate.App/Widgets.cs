@@ -1,9 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Runtime.InteropServices;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
-using Microsoft.UI.Xaml.Shapes;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.UI;
 
@@ -305,14 +305,17 @@ sealed class RowList : Grid
     sealed class Box(Row row) { public Row Row = row; }
 
     static readonly DataTemplate template = (DataTemplate)XamlReader.Load("<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><Border/></DataTemplate>");
-    static Style ItemStyle() => (Style)XamlReader.Load("""
-        <Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ListViewItem' BasedOn='{StaticResource DefaultListViewItemStyle}'>
-          <Setter Property='MinHeight' Value='0'/><Setter Property='Padding' Value='0'/><Setter Property='Margin' Value='0'/>
-          <Setter Property='HorizontalContentAlignment' Value='Stretch'/>
-        </Style>
-        """);
+    internal static Style ItemStyle()
+    {
+        var st = new Style(typeof(ListViewItem)) { BasedOn = (Style)Application.Current.Resources["DefaultListViewItemStyle"] };
+        st.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 0d));
+        st.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
+        st.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0)));
+        st.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+        return st;
+    }
 
-    readonly ListView list = new() { IsItemClickEnabled = true, ItemTemplate = template, ItemContainerTransitions = [] };
+    readonly ListView list = new() { IsItemClickEnabled = true, ItemTemplate = template, ItemContainerTransitions = new TransitionCollection() };
     readonly ObservableCollection<Box> boxes = [];
     bool updating;
 
