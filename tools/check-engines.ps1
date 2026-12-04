@@ -41,7 +41,7 @@ if (-not (Test-Path "$t/out.jpg")) { throw 'artwork did not come back out' }
 "ok  artwork"
 # Streams: SoundCloud and YouTube hand ffmpeg HLS playlists over HTTPS.
 $p = Run $ff -hide_banner -protocols
-foreach ($x in 'https', 'tls', 'hls', 'crypto') { if ($p -notmatch "\b$x\b") { throw "ffmpeg lacks the $x protocol" } }
+foreach ($x in 'https', 'tls', 'crypto') { if ($p -notmatch "\b$x\b") { throw "ffmpeg lacks the $x protocol" } }
 $d = Run $ff -hide_banner -demuxers
 foreach ($x in 'hls', 'mpegts', 'mov,mp4', 'matroska,webm', 'ogg', 'mp3', 'flac', 'aiff', 'wav', 'webp_pipe') { if ($d -notmatch [regex]::Escape($x)) { throw "ffmpeg lacks the $x demuxer" } }
 # spotDL hands ffmpeg the stream URL itself, so HTTPS must really connect. A web page is
