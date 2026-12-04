@@ -28,7 +28,8 @@ sealed class Updates : Observed
         if (string.IsNullOrEmpty(url)) return;
         try
         {
-            var m = new UpdateManager(new GithubSource(url, null, false));
+            // Always the full package: rebuilding the app from a small delta takes minutes on a PC.
+            var m = new UpdateManager(new GithubSource(url, null, false), new UpdateOptions { MaximumDeltasBeforeFallback = 0 });
             if (!m.IsInstalled) return;
             manager = m;
             Version = m.CurrentVersion?.ToString() ?? Version;
@@ -70,7 +71,7 @@ sealed class Updates : Observed
                 // reports nothing until it's done and can take minutes. If that step fails, Velopack starts
                 // over with the full package from 0%.
                 int last = 0;
-                bool full = f.BaseRelease == null || f.DeltasToTarget.Length == 0;
+                bool full = true; // deltas are never used (MaximumDeltasBeforeFallback = 0)
                 void Progress(int p)
                 {
                     if (p < last) full = true;

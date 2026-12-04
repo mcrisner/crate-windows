@@ -124,13 +124,13 @@ jobs:
           # Same short install note every release; the min-version line is hidden on GitHub but read by the app.
           $notes = (Get-Content release-notes.md -Raw).Trim()
           "$notes`n`n<!-- min-version: $((Get-Content min-version.txt -Raw).Trim()) -->" | Set-Content notes.md -Encoding utf8
-          # The previous release is what the small delta update is made from.
+          # Earlier releases stay listed in the feed. No deltas: rebuilding from one is slower on a PC than downloading the full package.
           $count = [int](gh release list --limit 5 --exclude-drafts --json tagName --jq 'length')
           if ($count -gt 0) {
             vpk download github --repoUrl $repo --token $env:GH_TOKEN -o releases
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
-          vpk pack --packId CrateForWindows --packVersion $env:VERSION --packDir publish --mainExe Crate.exe --packTitle Crate --icon src/Crate.App/Assets/Crate.ico --releaseNotes notes.md --framework vcredist143-x64 --noPortable -o releases
+          vpk pack --packId CrateForWindows --packVersion $env:VERSION --packDir publish --mainExe Crate.exe --packTitle Crate --icon src/Crate.App/Assets/Crate.ico --releaseNotes notes.md --framework vcredist143-x64 --noPortable --delta None -o releases
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           vpk upload github --repoUrl $repo --token $env:GH_TOKEN --publish --releaseName "Crate $env:VERSION" --tag $env:GITHUB_REF_NAME -o releases
           exit $LASTEXITCODE
