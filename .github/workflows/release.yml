@@ -71,9 +71,9 @@ jobs:
           dotnet tool install -g vpk --version 1.2.161
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $repo = "https://github.com/$env:GITHUB_REPOSITORY"
-          git fetch --tags --force
-          $notes = (git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' $env:GITHUB_REF_NAME) -join "`n"
-          "$($notes.Trim())`n`nmin-version: $((Get-Content min-version.txt -Raw).Trim())" | Set-Content notes.md -Encoding utf8
+          # Same short install note every release; the min-version line is hidden on GitHub but read by the app.
+          $notes = (Get-Content release-notes.md -Raw).Trim()
+          "$notes`n`n<!-- min-version: $((Get-Content min-version.txt -Raw).Trim()) -->" | Set-Content notes.md -Encoding utf8
           # The previous release is what the small delta update is made from.
           $count = [int](gh release list --limit 5 --exclude-drafts --json tagName --jq 'length')
           if ($count -gt 0) {
