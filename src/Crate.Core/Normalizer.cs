@@ -25,6 +25,20 @@ public static partial class Normalizer
         "^free (dl|download)$", "^out now$", "^visuali[sz]er$", "^radio$",
     }.Select(p => new Regex(p, RegexOptions.CultureInvariant)).ToArray();
 
+    const string promo = @"(?:free ?dl|free ?download|out now!?|download for full mix|premiere|supported by [^\])]*|official (?:music )?video|official audio|\d+k freebie)";
+    const RegexOptions ic = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    static readonly Regex promoGroup = new(@"\s*[\(\[]\s*" + promo + @"\s*[\)\]]\s*", ic);
+    static readonly Regex promoEnd = new(@"\s+(?:free ?dl|free ?download|official audio)\s*$", ic);
+    static readonly Regex spaces = new(@"\s{2,}");
+
+    /// Removes promo tags from an upload's title: "(FREE DL)", "[Out Now]", a
+    /// trailing "Free Download". Version names are never touched.
+    public static string WithoutPromo(string title)
+    {
+        var s = spaces.Replace(promoEnd.Replace(promoGroup.Replace(title, " "), ""), " ").Trim();
+        return s.Length == 0 ? title : s;
+    }
+
     /// Lowercase, strip accents and width variants.
     public static string Fold(string s)
     {

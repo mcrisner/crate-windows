@@ -213,7 +213,7 @@ public static class SoundCloudResolver
 
     internal static TrackMetadata Map(JsonObject j, string fallback)
     {
-        var raw = j.Str("title") ?? "Unknown";
+        var raw = Normalizer.WithoutPromo(j.Str("title") ?? "Unknown");
         List<string> artists = [j.Str("uploader") ?? j.Str("channel") ?? "Unknown"];
         var title = raw;
         // Uploads are often titled "Artist - Title". yt-dlp's artist/track
