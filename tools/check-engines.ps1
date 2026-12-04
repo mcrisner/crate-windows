@@ -28,15 +28,15 @@ Run $ff -nostdin -hide_banner -loglevel error -y -i "$t/a.opus" -map 0:a:0 -map_
 Run $ff -v error -y -i "$t/a.m4a" -map 0:a '-c:a' copy -f mp4 "$t/d.m4a" | Out-Null; Check d.m4a aac
 Run $ff -v error -y -i "$t/a.webm" -vn '-c:a' aac "$t/e.m4a" | Out-Null;           Check e.m4a aac
 # Artwork: PNG and JPEG in, scaled with lanczos to a JPEG, embedded and read back out.
-Run $ff -v error -y -f lavfi -i 'testsrc=size=600x600:duration=1' -frames:v 1 "$t/art.png" | Out-Null
+Run $ff -v error -y -f lavfi -i 'testsrc=size=600x600:duration=1' '-frames:v' 1 "$t/art.png" | Out-Null
 Run $ff -v error -y -i "$t/art.png" "$t/art.jpg" | Out-Null
 foreach ($src in 'art.png', 'art.jpg') {
     $wh = (Run $fp -v error -select_streams v:0 -show_entries stream=width,height -of json "$t/$src") | ConvertFrom-Json
     if ($wh.streams[0].width -ne 600) { throw "ffprobe read $src wrong" }
-    Run $ff -nostdin -loglevel error -y -i "$t/$src" -frames:v 1 -vf 'scale=1000:1000:flags=lanczos' -pix_fmt yuvj420p '-q:v' 2 "$t/cover.jpg" | Out-Null
+    Run $ff -nostdin -loglevel error -y -i "$t/$src" '-frames:v' 1 -vf 'scale=1000:1000:flags=lanczos' -pix_fmt yuvj420p '-q:v' 2 "$t/cover.jpg" | Out-Null
 }
 Run $ff -v error -y -i "$t/a.m4a" -i "$t/cover.jpg" -map 0 -map 1 -c copy '-disposition:v' attached_pic "$t/f.m4a" | Out-Null
-Run $ff -nostdin -loglevel error -y -i "$t/f.m4a" -an -frames:v 1 "$t/out.jpg" | Out-Null
+Run $ff -nostdin -loglevel error -y -i "$t/f.m4a" -an '-frames:v' 1 "$t/out.jpg" | Out-Null
 if (-not (Test-Path "$t/out.jpg")) { throw 'artwork did not come back out' }
 "ok  artwork"
 # Streams: SoundCloud and YouTube hand ffmpeg HLS playlists over HTTPS.
