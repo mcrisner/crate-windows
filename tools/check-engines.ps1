@@ -13,29 +13,29 @@ function Check($name, $want) { $got = Codec "$t/$name"; if ($got -ne $want) { th
 $tone = @('-f', 'lavfi', '-i', 'sine=frequency=440:duration=8:sample_rate=44100', '-ac', '2')
 # Every format a source can hand Crate: MP3 (SoundCloud), AAC (YouTube, Spotify), Opus and
 # Vorbis (YouTube, SoundCloud), and lossless originals.
-Run $ff -v error -y @tone -b:a 128k "$t/a.mp3" | Out-Null;                     Check a.mp3 mp3
-Run $ff -v error -y @tone -c:a aac -b:a 256k "$t/a.m4a" | Out-Null;            Check a.m4a aac
-Run $ff -v error -y @tone -c:a opus -strict -2 -b:a 128k "$t/a.opus" | Out-Null; Check a.opus opus
-Run $ff -v error -y @tone -c:a opus -strict -2 -f webm "$t/a.webm" | Out-Null;  Check a.webm opus
-Run $ff -v error -y @tone -c:a vorbis -strict -2 "$t/a.ogg" | Out-Null;        Check a.ogg vorbis
+Run $ff -v error -y @tone '-b:a' 128k "$t/a.mp3" | Out-Null;                     Check a.mp3 mp3
+Run $ff -v error -y @tone '-c:a' aac '-b:a' 256k "$t/a.m4a" | Out-Null;            Check a.m4a aac
+Run $ff -v error -y @tone '-c:a' opus -strict -2 '-b:a' 128k "$t/a.opus" | Out-Null; Check a.opus opus
+Run $ff -v error -y @tone '-c:a' opus -strict -2 -f webm "$t/a.webm" | Out-Null;  Check a.webm opus
+Run $ff -v error -y @tone '-c:a' vorbis -strict -2 "$t/a.ogg" | Out-Null;        Check a.ogg vorbis
 Run $ff -v error -y @tone "$t/a.flac" | Out-Null;                              Check a.flac flac
-Run $ff -v error -y @tone -c:a alac "$t/b.m4a" | Out-Null;                     Check b.m4a alac
+Run $ff -v error -y @tone '-c:a' alac "$t/b.m4a" | Out-Null;                     Check b.m4a alac
 Run $ff -v error -y @tone "$t/a.wav" | Out-Null;                               Check a.wav pcm_s16le
 # Crate's Opus fallback: AIFF, and the M4A path.
-Run $ff -nostdin -hide_banner -loglevel error -y -i "$t/a.webm" -map 0:a:0 -map_metadata -1 -c:a pcm_s16be "$t/c.aiff" | Out-Null; Check c.aiff pcm_s16be
-Run $ff -nostdin -hide_banner -loglevel error -y -i "$t/a.opus" -map 0:a:0 -map_metadata -1 -c:a aac -b:a 256k "$t/c.m4a" | Out-Null; Check c.m4a aac
+Run $ff -nostdin -hide_banner -loglevel error -y -i "$t/a.webm" -map 0:a:0 -map_metadata -1 '-c:a' pcm_s16be "$t/c.aiff" | Out-Null; Check c.aiff pcm_s16be
+Run $ff -nostdin -hide_banner -loglevel error -y -i "$t/a.opus" -map 0:a:0 -map_metadata -1 '-c:a' aac '-b:a' 256k "$t/c.m4a" | Out-Null; Check c.m4a aac
 # What spotDL and yt-dlp do to a download: copy into M4A, fix up the container.
-Run $ff -v error -y -i "$t/a.m4a" -map 0:a -c:a copy -f mp4 "$t/d.m4a" | Out-Null; Check d.m4a aac
-Run $ff -v error -y -i "$t/a.webm" -vn -c:a aac "$t/e.m4a" | Out-Null;           Check e.m4a aac
+Run $ff -v error -y -i "$t/a.m4a" -map 0:a '-c:a' copy -f mp4 "$t/d.m4a" | Out-Null; Check d.m4a aac
+Run $ff -v error -y -i "$t/a.webm" -vn '-c:a' aac "$t/e.m4a" | Out-Null;           Check e.m4a aac
 # Artwork: PNG and JPEG in, scaled with lanczos to a JPEG, embedded and read back out.
 Run $ff -v error -y -f lavfi -i 'testsrc=size=600x600:duration=1' -frames:v 1 "$t/art.png" | Out-Null
 Run $ff -v error -y -i "$t/art.png" "$t/art.jpg" | Out-Null
 foreach ($src in 'art.png', 'art.jpg') {
     $wh = (Run $fp -v error -select_streams v:0 -show_entries stream=width,height -of json "$t/$src") | ConvertFrom-Json
     if ($wh.streams[0].width -ne 600) { throw "ffprobe read $src wrong" }
-    Run $ff -nostdin -loglevel error -y -i "$t/$src" -frames:v 1 -vf 'scale=1000:1000:flags=lanczos' -pix_fmt yuvj420p -q:v 2 "$t/cover.jpg" | Out-Null
+    Run $ff -nostdin -loglevel error -y -i "$t/$src" -frames:v 1 -vf 'scale=1000:1000:flags=lanczos' -pix_fmt yuvj420p '-q:v' 2 "$t/cover.jpg" | Out-Null
 }
-Run $ff -v error -y -i "$t/a.m4a" -i "$t/cover.jpg" -map 0 -map 1 -c copy -disposition:v attached_pic "$t/f.m4a" | Out-Null
+Run $ff -v error -y -i "$t/a.m4a" -i "$t/cover.jpg" -map 0 -map 1 -c copy '-disposition:v' attached_pic "$t/f.m4a" | Out-Null
 Run $ff -nostdin -loglevel error -y -i "$t/f.m4a" -an -frames:v 1 "$t/out.jpg" | Out-Null
 if (-not (Test-Path "$t/out.jpg")) { throw 'artwork did not come back out' }
 "ok  artwork"
