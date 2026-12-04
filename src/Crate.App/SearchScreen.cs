@@ -355,7 +355,6 @@ sealed class CollectionPage : DetailPage
     {
         detail.Text = Text.Dots(r.Year, loading && r.TrackCount == 0 ? null : $"{(loading ? r.TrackCount : tracks.Count)} tracks");
         int missing = tracks.Count(t => matches.GetValueOrDefault(t.SourceURL) != LibraryMatch.inLibrary);
-        allText.Text = !checkedAll || missing == tracks.Count ? (r.IsAlbum ? "Download Album" : "Download All") : $"Download {missing} Not in Library";
         all.IsEnabled = tracks.Count > 0 && checkedAll && missing > 0;
         all.Help(checkedAll && missing == 0 ? "Every track is already in your library" : "Tracks you already have stay out of the queue but stay in the playlist");
         some.Show(selected.Count > 0);

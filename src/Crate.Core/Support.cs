@@ -137,7 +137,7 @@ public static class AppSettings
     /// Seconds between files in an Upgrades scan.
     public static double ScanPause { get => Num("scanPause", 1); set => Num("scanPause", Math.Clamp(value, 0.5, 10), true); }
     /// Seconds within which two same-name tracks count as the same recording.
-    public static double DurationTolerance { get => Num("durationTolerance", 10); set => Num("durationTolerance", value, true); }
+    public static double DurationTolerance { get => Num("durationTolerance", 10); set => Num("durationTolerance", Math.Max(0.5, value), true); }
 }
 
 /// Windows Credential Manager, under "Crate/…".

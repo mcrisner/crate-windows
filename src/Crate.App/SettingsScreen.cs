@@ -4,7 +4,7 @@ namespace CrateUI;
 
 sealed class SettingsScreen : Screen
 {
-    readonly TextBlock library = W.Text(AppSettings.LibraryFolder, 13, Theme.Secondary), cookies = W.Text("", 13, Theme.Secondary), status = W.Text("", 12, Theme.Secondary, lines: 2);
+    readonly TextBlock library = W.Text(AppSettings.LibraryFolder, 13, Theme.Secondary), cookies = W.Text("", 13, Theme.Secondary), status = W.Text("", 13, lines: 2);
     readonly Button clearCookies, check;
 
     public SettingsScreen()
@@ -16,13 +16,13 @@ sealed class SettingsScreen : Screen
         var form = W.Col(20,
             Section("Library",
                 Line("Library folder", W.Row(8, Short(library), W.Button("Choose…", ChooseLibrary))),
-                Line("Duplicate length tolerance", Number(AppSettings.DurationTolerance, 0.5, 10, 0.5, v => AppSettings.DurationTolerance = v, "seconds"))),
+                Line("Duplicate length tolerance", Number(AppSettings.DurationTolerance, 0.5, double.MaxValue, 0.5, v => AppSettings.DurationTolerance = v, "seconds"))),
             Section("Downloads",
                 Line(W.Row(4, W.Text("YouTube Music cookies"), CookieHelp()), W.Row(8, Short(cookies), clearCookies, W.Button("Choose…", ChooseCookies))),
                 Line("Look for higher-quality sources", best, "Before using YouTube Music (AAC 128, or 256 with cookies), check the artist's own SoundCloud upload for AAC 160 or a downloadable original."),
                 Line("Simultaneous downloads", Number(AppSettings.Concurrency, 1, 6, 1, v => AppSettings.Concurrency = (int)v)),
                 Line("Pause between Upgrades scans", Number(AppSettings.ScanPause, 0.5, 10, 0.5, v => AppSettings.ScanPause = v, "seconds"))),
-            Section("Updates", Line($"Crate {App.Window.Updates.Version}", W.Row(10, status, check))));
+            Section("Updates", Line("Version", W.Text(App.Window.Updates.Version, 13, Theme.Secondary, digits: true, select: true)), Line(status, check)));
         form.MaxWidth = 600;
         form.Margin = new Thickness(16, 8, 16, 24);
         Children.Add(new ScrollViewer { Content = form, HorizontalScrollMode = ScrollMode.Disabled });
@@ -117,8 +117,7 @@ sealed class SettingsScreen : Screen
     public override void Refresh()
     {
         var u = App.Window.Updates;
-        status.Text = u.Status ?? "";
-        status.Show(status.Text.Length > 0);
+        status.Text = u.Status ?? "Updates install when you close Crate.";
         check.IsEnabled = !u.Checking && !u.Ready;
     }
 }

@@ -87,6 +87,13 @@ public class QueueTests : TempTest
         Assert.Equal("Set", b.Title);
         Assert.Contains("1 already in library", c.LastNotice);
     }
+    [Fact] public void ToleranceHasNoUpperLimit()
+    {
+        AppSettings.DurationTolerance = 45;
+        Assert.Equal(45, AppSettings.DurationTolerance);
+        AppSettings.DurationTolerance = 0.1;
+        Assert.Equal(0.5, AppSettings.DurationTolerance);
+    }
     [Fact] public void IndexedCountWording() => Assert.Equal(("1 track indexed", "2 tracks indexed"), (Text.Tracks(1), Text.Tracks(2)));
     [Fact] public void ClearKeepsBatchMembersAndOrder()
     {
