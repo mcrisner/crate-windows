@@ -66,7 +66,18 @@ sealed class Updates : Observed
                 Say("Downloading update…");
                 var f = found;
                 // Deltas when there are any; Velopack falls back to the full package.
-                await Task.Run(() => m.DownloadUpdatesAsync(f, p => Ui.Post(() => Say($"Downloading update… {p}%"))));
+                // With deltas, 0-70% is the download and 70-100% rebuilds the package on this PC, which
+                // reports nothing until it's done and can take minutes. If that step fails, Velopack starts
+                // over with the full package from 0%.
+                int last = 0;
+                bool full = f.BaseRelease == null || f.DeltasToTarget.Length == 0;
+                void Progress(int p)
+                {
+                    if (p < last) full = true;
+                    last = p;
+                    Say(!full && p >= 70 && p < 100 ? "Preparing update… this can take a few minutes." : $"Downloading update… {p}%");
+                }
+                await Task.Run(() => m.DownloadUpdatesAsync(f, p => Ui.Post(() => Progress(p))));
                 Ready = true;
                 Say($"Version {f.TargetFullRelease.Version} is ready.");
             }

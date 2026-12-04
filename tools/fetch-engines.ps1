@@ -1,6 +1,8 @@
 # Builds the engines folder: Python with spotDL, scdl and yt-dlp, plus ffmpeg,
 # fpcalc and deno. Every download is checked against a pinned hash.
-param([Parameter(Mandatory)][string]$Out)
+# -FFmpeg: a folder from tools/build-ffmpeg.sh (what releases ship). Without it, the
+# larger stock build is used, which is fine for local work.
+param([Parameter(Mandatory)][string]$Out, [string]$FFmpeg)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -24,9 +26,13 @@ function Invoke-Checked { & $args[0] @($args | Select-Object -Skip 1); if ($LAST
 
 $py = Get-Zip 'python' 'https://api.nuget.org/v3-flatcontainer/python/3.14.10/python.3.14.10.nupkg' 'f54ba67c9951c3d773ea47d2bb095150c037c399f0423a968bcda22809241784'
 Copy-Item "$py/tools" "$Out/python" -Recurse
-$ff = Get-Zip 'ffmpeg' 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip' 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd'
-Copy-Exe $ff 'ffmpeg.exe'
-Copy-Exe $ff 'ffprobe.exe'
+if ($FFmpeg) {
+    Copy-Item "$FFmpeg/*.exe", "$FFmpeg/*.dll" "$Out/bin"
+} else {
+    $ff = Get-Zip 'ffmpeg' 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip' 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd'
+    Copy-Exe $ff 'ffmpeg.exe'
+    Copy-Exe $ff 'ffprobe.exe'
+}
 $ch = Get-Zip 'fpcalc' 'https://github.com/acoustid/chromaprint/releases/download/v1.6.2/chromaprint-fpcalc-1.6.2-windows-x86_64.zip' 'b74369726676670af3ab0eadff45f960cf969fdf4a87a971ba37eaf8d530e874'
 Copy-Exe $ch 'fpcalc.exe'
 $de = Get-Zip 'deno' 'https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip' 'cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf'
@@ -38,7 +44,12 @@ Invoke-Checked $python -I -m pip install --no-deps --no-warn-script-location --d
 # Lets Update Engines add newer packages without touching the installed app.
 'import sys, os; p=os.environ.get("CRATE_ENGINES"); p and os.path.isdir(p) and sys.path.insert(0,p)' | Set-Content "$Out/python/Lib/site-packages/crate_engines.pth" -Encoding ascii
 
-Invoke-Checked $python -I -c 'import spotdl, scdl, yt_dlp, mutagen, curl_cffi, ytmusicapi, yt_dlp_ejs'
+# Never used by Crate: pip's own installer copy (pip itself stays for Update Engines),
+# and Pillow's AVIF plugin, which Pillow skips cleanly when it's missing.
+Remove-Item "$Out/python/Lib/ensurepip" -Recurse -Force
+Get-ChildItem "$Out/python/Lib/site-packages/PIL" -Filter '_avif*.pyd' | Remove-Item -Force
+
+Invoke-Checked $python -I -c 'import spotdl, scdl, yt_dlp, mutagen, curl_cffi, ytmusicapi, yt_dlp_ejs, PIL.Image'
 Invoke-Checked $python -I -m yt_dlp --version
 Invoke-Checked "$Out/bin/ffmpeg.exe" -hide_banner -version
 Invoke-Checked "$Out/bin/fpcalc.exe" -version
