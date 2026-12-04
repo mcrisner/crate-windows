@@ -107,7 +107,7 @@ public sealed class QueueController : Observed
         }
         catch (Exception e) { libraryStarted = false; Status(e.Message); return; }
         LibraryCount = Index.Count;
-        Status($"{LibraryCount} tracks indexed");
+        Status(Text.Tracks(LibraryCount));
         Ready = true;
         StartFingerprinting();
         watcher = new FolderWatcher(() => Ui.Post(() => _ = Rescan()));
@@ -121,7 +121,7 @@ public sealed class QueueController : Observed
     {
         try { await Task.Run(() => Index.Scan()); } catch (Exception e) { Status(e.Message); return; }
         LibraryCount = Index.Count;
-        Status($"{LibraryCount} tracks indexed");
+        Status(Text.Tracks(LibraryCount));
         StartFingerprinting();
     }
 
@@ -645,6 +645,7 @@ public sealed class QueueController : Observed
             }
             catch { }
             LibraryCount = Index.Count;
+            Status(Text.Tracks(LibraryCount));
             item.Stage = Stage.ready;
             item.Message = null;
             Record(item);
@@ -1043,7 +1044,21 @@ public sealed class QueueController : Observed
 
     /// Queues tracks picked in Search. They are already resolved. Two or more
     /// from one album become a batch, which also writes a rekordbox playlist.
-    public void Enqueue(IReadOnlyList<TrackMetadata> tracks, CollectionRef? collection = null, int? total = null)
+    /// Download All on an album or set: tracks already in the library stay
+    /// out of the queue, but still go in its rekordbox playlist.
+    public async Task EnqueueMissing(IReadOnlyList<TrackMetadata> tracks, CollectionRef collection)
+    {
+        var have = new Dictionary<string, IndexedFile>();
+        if (Ready)
+        {
+            var tolerance = AppSettings.DurationTolerance;
+            foreach (var t in tracks)
+                if (await Task.Run(() => Index.Check(t, tolerance)) is DuplicateVerdict.Duplicate d) have[t.SourceURL] = d.File;
+        }
+        Enqueue(tracks, collection, tracks.Count, have);
+    }
+
+    public void Enqueue(IReadOnlyList<TrackMetadata> tracks, CollectionRef? collection = null, int? total = null, IReadOnlyDictionary<string, IndexedFile>? inLibrary = null)
     {
         if (tracks.Count == 0) return;
         var children = new List<QueueItem>();
@@ -1053,6 +1068,7 @@ public sealed class QueueController : Observed
             if (LinkDetector.Parse(meta.SourceURL) is not { } link) continue;
             if (Items.Any(x => x.Metadata?.SourceURL == meta.SourceURL && !x.Stage.IsTerminal() && x.Stage != Stage.needsAttention)) continue;
             var item = new QueueItem(link) { Metadata = meta, Position = i };
+            if (inLibrary?.GetValueOrDefault(meta.SourceURL) is { } f) { item.Stage = Stage.alreadyInLibrary; item.ExistingFile = f; item.Message = "Already in library"; }
             item.Append("Queued from Search");
             children.Add(item);
         }
@@ -1065,8 +1081,17 @@ public sealed class QueueController : Observed
             foreach (var c in children) c.BatchID = batch.Id;
             Batches.Insert(0, batch);
         }
-        for (int i = 0; i < children.Count; i++) Insert(i, children[i]);
-        LastNotice = children.Count == 1 ? $"Queued {children[0].Title}" : $"Queued {children.Count} tracks";
+        var have = children.Where(c => c.Stage == Stage.alreadyInLibrary).ToList();
+        var get = children.Where(c => c.Stage != Stage.alreadyInLibrary).ToList();
+        // Already-owned tracks stay with their batch but out of sight.
+        foreach (var c in have) if (c.BatchID != null) cleared[c.Id] = c; else Insert(0, c);
+        for (int i = 0; i < get.Count; i++) Insert(i, get[i]);
+        if (get.Count == 0)
+        {
+            LastNotice = $"All {have.Count} tracks are already in your library";
+            if (have.FirstOrDefault(c => c.BatchID != null) is { } first) _ = CheckBatch(first);
+        }
+        else LastNotice = (get.Count == 1 ? $"Queued {get[0].Title}" : $"Queued {get.Count} tracks") + (have.Count == 0 ? "" : $" · {have.Count} already in library");
         Raise();
         Pump();
     }

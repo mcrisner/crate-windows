@@ -50,11 +50,16 @@ sealed class QueueScreen : Screen
         paste = W.Button("Paste", PasteFromClipboard, help: "Add the link on the clipboard");
         add = W.Button("Add to Queue", Submit, accent: true);
         cardScroll.Content = cards;
-        panel = W.Panel(W.Col(10, W.Grid_("auto,*,auto,auto", colGap: 10, kids: [W.Icon(G.Link, 16, Theme.Secondary), editor.At(1), paste.At(2), add.At(3)]), cardScroll, hint));
+        // The hint starts under the typed text, not under the icon.
+        hint.Margin = new Thickness(30, 0, 0, 2);
+        var line = W.Grid_("24,*,auto,auto", colGap: 6, kids: [W.Icon(G.Link, 16, Theme.Secondary), editor.At(1), paste.At(2), add.At(3).Pad(4, 0, 0, 0)]);
+        panel = W.Panel(W.Col(8, line, cardScroll, hint));
         main.Children.Add(panel.At(0, 1));
 
         completedRow = W.Grid_("*,auto", kids: [completed, W.Button("Clear Completed", () => C.ClearFinished(), help: "Remove finished tracks from this page. Files and rekordbox playlists aren't affected.").At(1)]);
-        completedRow.Margin = new Thickness(16, 0, 16, 8);
+        // Clear Completed's right edge lines up with Add to Queue's.
+        completedRow.Margin = new Thickness(16, 0, 27, 6);
+        completedRow.MinHeight = 32;
         main.Children.Add(completedRow.At(0, 2));
         main.Children.Add(list.At(0, 3));
         main.Children.Add(empty.At(0, 3));
@@ -89,7 +94,7 @@ sealed class QueueScreen : Screen
     public override void Shown() => CheckClipboard();
     public override void FocusSearch() => editor.Focus(FocusState.Programmatic);
 
-    void Target(bool on) { panel.BorderBrush = on ? Theme.Accent : Theme.Stroke; panel.BorderThickness = new Thickness(on ? 2 : 1); panel.Padding = new Thickness(on ? 13 : 14); }
+    void Target(bool on) { panel.BorderBrush = on ? Theme.Accent : Theme.Stroke; panel.BorderThickness = new Thickness(on ? 2 : 1); panel.Padding = on ? new Thickness(15, 9, 9, 9) : new Thickness(16, 10, 10, 10); }
 
     async void OnDrop(object s, DragEventArgs e)
     {
@@ -238,7 +243,7 @@ sealed class QueueScreen : Screen
         inspect.Update(item);
     }
 
-    static Row ItemRow(QueueItem i) => new(i.Id.ToString(), QueueRow.Sig(i), () => new QueueRow(i)) { Refresh = v => ((QueueRow)v).Update(), Menu = () => Menu(i), Padding = new Thickness(16, 5, 16, 5) };
+    static Row ItemRow(QueueItem i) => new(i.Id.ToString(), QueueRow.Sig(i), () => new QueueRow(i)) { Refresh = v => ((QueueRow)v).Update(), Menu = () => Menu(i), Padding = new Thickness(16, 6, 16, 6) };
 
     internal static MenuFlyout Menu(QueueItem i)
     {
@@ -278,7 +283,7 @@ sealed class QueueRow : Grid
 {
     readonly QueueItem item;
     readonly Border art = new(), stage = new();
-    readonly StackPanel text = W.Col(2), pills = W.Col(4);
+    readonly StackPanel text = W.Col(2), pills = W.Row(6);
     string? artURL = "-", textSig, pillSig, stageSig;
     ProgressBar? bar;
 
@@ -288,9 +293,10 @@ sealed class QueueRow : Grid
     {
         this.item = item;
         ColumnSpacing = 12;
-        foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), new GridLength(120), new GridLength(160) }) ColumnDefinitions.Add(new() { Width = w });
+        // Fixed columns, so pills and stages line up from row to row.
+        foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), new GridLength(200), new GridLength(150) }) ColumnDefinitions.Add(new() { Width = w });
         text.VerticalAlignment = pills.VerticalAlignment = stage.VerticalAlignment = VerticalAlignment.Center;
-        stage.HorizontalAlignment = HorizontalAlignment.Left;
+        stage.HorizontalAlignment = pills.HorizontalAlignment = HorizontalAlignment.Left;
         foreach (var k in new FrameworkElement[] { art, text.At(1), pills.At(2), stage.At(3) }) Children.Add(k);
         Update();
     }
@@ -479,7 +485,7 @@ sealed class AttentionScreen : Screen
             return W.Grid_("auto,*,auto,auto", colGap: 12, kids: [W.Art(i.Metadata?.ArtworkURL, 44), text.At(1), pill?.At(2), W.MoreButton(() => W.Menu(
                 W.Item("Retry", () => C.Retry(i, true)), W.Item("Search YouTube for Sources", () => _ = C.FindSources(i)), new MenuFlyoutSeparator(),
                 W.Item("Search Bandcamp", () => SearchOn("https://bandcamp.com/search?q=", i)), W.Item("Search Beatport", () => SearchOn("https://www.beatport.com/search?q=", i)))).At(3)]);
-        }) { Menu = () => QueueScreen.Menu(i), Padding = new Thickness(16, 4, 16, 4) }).ToList());
+        }) { Menu = () => QueueScreen.Menu(i), Padding = new Thickness(16, 6, 16, 6) }).ToList());
         var item = selected == null ? null : C.Items.FirstOrDefault(i => i.Id.ToString() == selected);
         if (item == null) selected = null;
         inspector.Show(item != null);

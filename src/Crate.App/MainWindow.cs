@@ -20,7 +20,6 @@ public sealed class MainWindow : Window
     };
     readonly Dictionary<string, Screen> screens = [];
     readonly Dictionary<string, NavigationViewItem> items = [];
-    readonly MenuFlyoutItem clearHistory;
     readonly DispatcherQueueTimer refresh;
     string current = "";
     UIElement? shownCenter, shownActions;
@@ -31,20 +30,15 @@ public sealed class MainWindow : Window
     public MainWindow()
     {
         Title = "Crate";
-        SystemBackdrop = new MicaBackdrop();
+        SystemBackdrop = new MicaBackdrop { Kind = Microsoft.UI.Composition.SystemBackdrops.MicaKind.BaseAlt };
         ExtendsContentIntoTitleBar = true;
         AppWindow.Resize(new(1080, 720));
         try { AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Crate.ico")); } catch { }
 
-        // Title bar: the menu takes clicks, the rest drags the window.
-        clearHistory = W.Item("Clear History…", AskClearHistory);
-        var file = new MenuBarItem { Title = "File" };
-        file.Items.Add(clearHistory);
-        var menu = new MenuBar { Height = 32, VerticalAlignment = VerticalAlignment.Center };
-        menu.Items.Add(file);
-        titleBar.Children.Add(W.Text("Crate", 12).Pad(8, 0, 0, 0));
-        var icon = new Image { Width = 16, Height = 16, Margin = new Thickness(14, 0, 0, 0), Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/Crate.ico")) };
-        root.Children.Add(W.Grid_("auto,auto,*", kids: [icon, menu.At(1), titleBar.At(2)]));
+        // Title bar: icon and name, centered on the same line as the caption buttons.
+        var icon = new Image { Width = 16, Height = 16, Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/Crate.ico")) { DecodePixelWidth = 16, DecodePixelType = Microsoft.UI.Xaml.Media.Imaging.DecodePixelType.Logical } };
+        titleBar.Children.Add(W.Row(10, icon, W.Text("Crate", 12)).With(r => { r.Margin = new Thickness(16, 0, 0, 0); r.VerticalAlignment = VerticalAlignment.Center; }));
+        root.Children.Add(titleBar);
         SetTitleBar(titleBar);
         root.Children.Add(updateBar.At(0, 1));
 
@@ -59,7 +53,8 @@ public sealed class MainWindow : Window
 
         back = W.IconButton(G.Back, "Back", () => Current?.Back?.Invoke());
         header.Margin = new Thickness(16, 10, 16, 0);
-        header.MinHeight = 36;
+        header.MinHeight = 40;
+        actions.VerticalAlignment = center.VerticalAlignment = VerticalAlignment.Center;
         header.Children.Add(W.Row(6, back, title));
         center.HorizontalAlignment = HorizontalAlignment.Center;
         header.Children.Add(center.At(1));
@@ -105,10 +100,12 @@ public sealed class MainWindow : Window
 
     UIElement Footer()
     {
+        // Icon and name on the same columns as the page items and Settings.
         var b = new Button
         {
-            Content = W.Grid_("auto,*", colGap: 8, kids: [W.Icon(G.Folder, 14, Theme.Secondary).With(i => i.VerticalAlignment = VerticalAlignment.Top), W.Col(2, folderName, folderStatus).At(1)]),
-            Background = Theme.Clear, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(12),
+            Content = W.Grid_("20,*", colGap: 20, kids: [W.Icon(G.Folder, 16, Theme.Secondary).With(i => { i.VerticalAlignment = VerticalAlignment.Top; i.Margin = new Thickness(0, 1, 0, 0); }), W.Col(1, folderName, folderStatus).At(1)]),
+            Background = Theme.Clear, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(16, 6, 12, 4), Margin = new Thickness(4, 0, 4, 0), CornerRadius = new CornerRadius(4),
         };
         b.Click += (_, _) => Shell.OpenLibrary();
         return b.Help("Reveal the library folder in Explorer");
@@ -194,7 +191,6 @@ public sealed class MainWindow : Window
         Badge("queue", c.Items.Count(i => i.Stage != Stage.needsAttention && !i.Stage.IsTerminal()));
         Badge("attention", c.Items.Count(i => i.Stage == Stage.needsAttention));
         Badge("upgrades", c.Upgrades.Candidates.Count(u => u.Status == UpgradeStatus.found));
-        clearHistory.IsEnabled = c.History.Count > 0;
         folderName.Text = Path.GetFileName(AppSettings.LibraryFolder.TrimEnd('\\', '/'));
         folderStatus.Text = string.Join("\n", new[] { c.IndexStatus, c.FingerprintStatus }.Where(s => s != null));
         UpdateBar();
@@ -221,10 +217,5 @@ public sealed class MainWindow : Window
         var text = W.Text(blocked ? Controller.Blocked : "Update available", 12, medium: true);
         var button = Updates.Ready ? W.Button("Restart to update", Updates.Restart, accent: true, small: true) : W.Button(Updates.Checking ? Updates.Status ?? "Checking…" : "Check for updates", () => _ = Updates.Check(), small: true).With(b => b.IsEnabled = !Updates.Checking);
         updateBar.Child = new Border { Background = blocked ? Theme.OrangeBar : Theme.AccentSoft, Padding = new Thickness(16, 6, 16, 6), Child = W.Grid_("auto,*,auto", colGap: 8, kids: [W.Icon(blocked ? G.Warning : G.Sync), text.At(1), button.At(2)]) };
-    }
-
-    async void AskClearHistory()
-    {
-        if (await Ask.Confirm("Clear history?", "This empties the History list and can't be undone. Your files and playlists aren't affected.", $"Clear {Controller.History.Count} Entries")) Controller.ClearHistory();
     }
 }

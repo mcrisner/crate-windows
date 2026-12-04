@@ -73,6 +73,21 @@ public class QueueTests : TempTest
 {
     static readonly DetectedLink link = LinkDetector.Parse("https://open.spotify.com/playlist/abc")!;
 
+    [Fact] public void OwnedTracksStayOutOfTheQueueButInThePlaylist()
+    {
+        var c = new QueueController();
+        var t = new[] { "a", "b", "c" }.Select(x => new TrackMetadata { Title = x, Artists = ["X"], SourceURL = $"https://soundcloud.com/x/{x}", Source = SourceKind.soundcloud }).ToList();
+        var owned = new IndexedFile("/lib/b.m4a", "b", "X", null, 1, "aac", 160_000, null);
+        var r = new CollectionRef("1", CollectionKind.soundcloudSet, "Set", "", null, 3, null, "https://soundcloud.com/x/sets/s");
+        c.Enqueue(t, r, 3, new Dictionary<string, IndexedFile> { [t[1].SourceURL] = owned });
+        Assert.Equal(["a", "c"], c.Items.Select(i => i.Metadata!.Title));
+        var b = c.Batches[0];
+        Assert.Equal(["a", "b", "c"], c.ItemsIn(b).Select(i => i.Metadata!.Title));
+        Assert.Equal("/lib/b.m4a", c.ItemsIn(b)[1].ExistingFile?.Path);
+        Assert.Equal("Set", b.Title);
+        Assert.Contains("1 already in library", c.LastNotice);
+    }
+    [Fact] public void IndexedCountWording() => Assert.Equal(("1 track indexed", "2 tracks indexed"), (Text.Tracks(1), Text.Tracks(2)));
     [Fact] public void ClearKeepsBatchMembersAndOrder()
     {
         var c = new QueueController();

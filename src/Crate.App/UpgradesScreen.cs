@@ -7,7 +7,7 @@ sealed class UpgradesScreen : Screen
     readonly TextBlock head = W.Text("", 13, bold: true, digits: true), sub = W.Text("", 12, Theme.Secondary);
     readonly ProgressBar bar = new() { Foreground = Theme.Accent };
     readonly Border controls = new(), filterBar = new(), message = new();
-    readonly Grid header = W.Grid_("*,auto", "auto,auto", 12, 10), filterRow;
+    readonly Grid header = W.Grid_("*,auto", "auto,auto", 12, 0), filterRow;
     readonly Button clear;
     readonly RowList list = new();
     readonly StackPanel status;
@@ -20,17 +20,18 @@ sealed class UpgradesScreen : Screen
     public UpgradesScreen()
     {
         foreach (var r in new[] { "auto", "auto", "*" }) RowDefinitions.Add(new() { Height = r == "*" ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
-        status = W.Col(4, head, sub, bar);
+        status = W.Col(2, head, sub, bar);
+        bar.Margin = new Thickness(0, 4, 0, 0);
         status.MinWidth = 240;
         status.VerticalAlignment = VerticalAlignment.Center;
         header.Children.Add(status);
         header.Children.Add(controls.At(1));
         // Controls drop below the status when the window is narrow.
         header.SizeChanged += (_, e) => Wrap(e.NewSize.Width < 660);
-        Children.Add(W.Panel(header));
+        Children.Add(W.Panel(header, true));
         clear = W.Button("Clear", () => S.Clear(), help: "Remove replaced and skipped rows. Scan memory and ignored files are kept.");
         filterRow = W.Grid_("*,auto", kids: [filterBar, clear.At(1)]);
-        filterRow.Margin = new Thickness(16, 0, 16, 4);
+        filterRow.Margin = new Thickness(16, 0, 16, 6);
         Children.Add(filterRow.At(0, 1));
         Children.Add(list.At(0, 2));
         Children.Add(message.At(0, 2));
@@ -109,7 +110,7 @@ sealed class UpgradesScreen : Screen
         var s = W.Row(12);
         if (S.ReplacingAll) s.Children.Add(W.Button("Stop Replacing", () => S.StopReplaceAll()));
         else if (pending > 0) s.Children.Add(W.Button($"Replace All ({pending})", AskAll, accent: true, help: "Replace every waiting file, with the same checks as Replace"));
-        var auto = new ToggleSwitch { IsOn = S.AutoReplace, OnContent = "", OffContent = "", MinWidth = 0, MinHeight = 0, VerticalAlignment = VerticalAlignment.Center }.Name("Auto-replace");
+        var auto = W.Switch(S.AutoReplace, _ => { }).Name("Auto-replace");
         auto.Toggled += async (_, _) =>
         {
             if (setting || auto.IsOn == S.AutoReplace) return;
@@ -117,7 +118,7 @@ sealed class UpgradesScreen : Screen
             if (await Ask.Confirm("Replace files automatically while scanning?", "Each upgrade the scan finds is checked (same length and same audio fingerprint as yours). If it passes, it replaces your file right away, and your old file goes to the Recycle Bin. Every replacement is listed here and logged.\n\nrekordbox: when the file type changes (MP3 to M4A), cues, loops, beat grids and play history on that track won't carry over.", "Turn On Auto-replace")) S.AutoReplace = true;
             else { setting = true; auto.IsOn = false; setting = false; }
         };
-        s.Children.Add(W.Row(6, W.Text("Auto-replace"), auto).Help("Replace each upgrade as soon as the scan finds it, with the same checks as Replace"));
+        s.Children.Add(W.Row(10, W.Text("Auto-replace"), auto).Help("Replace each upgrade as soon as the scan finds it, with the same checks as Replace"));
         if (S.Scanning) s.Children.Add(W.Button("Stop Scan", () => S.Stop()));
         else
         {
@@ -186,7 +187,7 @@ sealed class UpgradesScreen : Screen
             W.Pill(c.Pick.Label.Replace("SoundCloud ", ""), G.Cloud, Theme.SoundCloud).At(3), end.At(4)]);
     })
     {
-        Padding = new Thickness(16, 4, 16, 4),
+        Padding = new Thickness(16, 6, 16, 6),
         Menu = () => c.NewFilePath is { } p ? W.Menu(W.Item("Reveal New File", () => Shell.Reveal(p)), W.Item("Open Recycle Bin", Shell.OpenRecycleBin)) : W.Menu(W.Item("Reveal Current File", () => Shell.Reveal(c.Path))),
     };
 }

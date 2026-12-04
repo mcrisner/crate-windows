@@ -21,7 +21,7 @@ static class Theme
     public static readonly SolidColorBrush Accent = B(0xFF0088FF, 0xFF0091FF), Green = B(0xFF34C759, 0xFF30D158), Orange = B(0xFFFF8D28, 0xFFFF9230), Red = B(0xFFFF383C, 0xFFFF4245),
         Primary = B(0xE4000000, 0xFFFFFFFF), Secondary = B(0x9E000000, 0xC5FFFFFF), Tertiary = B(0x72000000, 0x87FFFFFF), Quaternary = B(0x12000000, 0x18FFFFFF),
         Card = B(0xB3FFFFFF, 0x0DFFFFFF), Stroke = B(0x0F000000, 0x19FFFFFF), Divider = B(0x14000000, 0x15FFFFFF), AltRow = B(0x08000000, 0x08FFFFFF),
-        OrangeBar = B(0x1FFF8D28, 0x1FFF9230), AccentSoft = B(0x2E0088FF, 0x2E0091FF),
+        OrangeBar = B(0x1FFF8D28, 0x1FFF9230), AltHover = B(0x0A000000, 0x0FFFFFFF), Field = B(0x0A000000, 0x0FFFFFFF), AccentSoft = B(0x2E0088FF, 0x2E0091FF),
         Spotify = B(0xFF1CBA54, 0xFF1CBA54), SoundCloud = B(0xFFFF6B00, 0xFFFF6B00), Apple = B(0xFFFA425C, 0xFFFA425C), YouTube = B(0xFFE61A1A, 0xFFE61A1A), Bandcamp = B(0xFF1C99B0, 0xFF1C99B0);
     public static readonly SolidColorBrush White = new(Colors.White), Clear = new(Colors.Transparent);
 
@@ -54,7 +54,7 @@ static class G
 {
     public const string Search = "", Download = "", Up = "", Warning = "", Clock = "", History = "", Folder = "", List = "", Link = "",
         Paste = "", X = "", Check = "", Pause = "", Dots = "", Cloud = "", Note = "", Play = "", Wave = "", Contact = "", More = "",
-        Right = "", Hourglass = "", Stack = "", Sync = "", Copy = "", Question = "", Offline = "", Back = "", Filter = "";
+        Right = "", Hourglass = "", Stack = "", Sync = "", Copy = "", Question = "", Offline = "", Back = "", Info = "", Filter = "";
 
     public static string Of(SourceKind s) => s switch { SourceKind.spotify => Wave, SourceKind.soundcloud => Cloud, SourceKind.youtube => Play, _ => Note };
 }
@@ -157,16 +157,53 @@ static class W
         }.Help(help);
     }
 
-    public static Border Panel(UIElement child) => new()
+    /// The rounded card at the top of a page. Every page uses the same margins.
+    public static Border Panel(UIElement child, bool compact = false) => new()
     {
-        CornerRadius = new CornerRadius(18), Padding = new Thickness(14), Margin = new Thickness(16), Background = Theme.Card, BorderBrush = Theme.Stroke, BorderThickness = new Thickness(1), Child = child,
+        CornerRadius = new CornerRadius(compact ? 14 : 18), Padding = compact ? new Thickness(16, 8, 12, 8) : new Thickness(16, 10, 10, 10), Margin = new Thickness(16, 8, 16, 8), Background = Theme.Card, BorderBrush = Theme.Stroke, BorderThickness = new Thickness(1), Child = child,
     };
 
     /// A titled box, like the Mac's GroupBox.
-    public static StackPanel Group(string title, UIElement child) => Col(6, Text(title, 13, bold: true), new Border
+    public static StackPanel Group(string title, UIElement child, Thickness? padding = null) => Col(8, Text(title, 13, bold: true).Pad(2, 0, 0, 0), new Border
     {
-        CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Background = Theme.Card, BorderBrush = Theme.Stroke, BorderThickness = new Thickness(1), Child = child,
+        CornerRadius = new CornerRadius(8), Padding = padding ?? new Thickness(12), Background = Theme.Card, BorderBrush = Theme.Stroke, BorderThickness = new Thickness(1), Child = child,
     });
+
+    /// A square checkbox with nothing beside it, so it centers exactly.
+    public static ToggleButton Check(bool on, Action<bool> changed, string name)
+    {
+        var t = new ToggleButton
+        {
+            IsChecked = on, Width = 20, Height = 20, MinWidth = 0, MinHeight = 0, Padding = new Thickness(0), CornerRadius = new CornerRadius(4),
+            VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Content = Icon(G.Check, 11, Theme.White), BorderThickness = new Thickness(1),
+            Background = Theme.Clear, BorderBrush = Theme.Tertiary,
+        };
+        foreach (var k in new[] { "ToggleButtonBackgroundChecked", "ToggleButtonBackgroundCheckedPointerOver", "ToggleButtonBackgroundCheckedPressed" }) t.Resources[k] = Theme.Accent;
+        foreach (var k in new[] { "ToggleButtonBorderBrushChecked", "ToggleButtonBorderBrushCheckedPointerOver", "ToggleButtonBorderBrushCheckedPressed" }) t.Resources[k] = Theme.Accent;
+        foreach (var k in new[] { "ToggleButtonBackgroundPointerOver", "ToggleButtonBackgroundPressed" }) t.Resources[k] = Theme.Quaternary;
+        ((FontIcon)t.Content).Opacity = on ? 1 : 0;
+        t.Click += (_, _) => { bool v = t.IsChecked == true; ((FontIcon)t.Content).Opacity = v ? 1 : 0; changed(v); };
+        return t.Name(name);
+    }
+
+    /// A switch with no label area, so its right edge lines up with buttons.
+    public static ToggleSwitch Switch(bool on, Action<bool> changed)
+    {
+        var s = new ToggleSwitch { IsOn = on, OnContent = null, OffContent = null, MinWidth = 0, Width = 40, MinHeight = 0, VerticalAlignment = VerticalAlignment.Center };
+        s.Toggled += (_, _) => changed(s.IsOn);
+        return s;
+    }
+
+    /// A small filled search field for a page's title row.
+    public static Border SearchBox(TextBox field, double width)
+    {
+        field.Padding = new Thickness(2, 5, 4, 5);
+        return new Border
+        {
+            Width = width, Height = 32, CornerRadius = new CornerRadius(8), Background = Theme.Field, Padding = new Thickness(10, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center,
+            Child = Grid_("auto,*", colGap: 6, kids: [Icon(G.Search, 13, Theme.Secondary), field.At(1)]),
+        };
+    }
 
     public static ProgressRing Spinner(double size = 16, bool on = true) => new() { IsActive = on, Width = size, Height = size, MinWidth = size, MinHeight = size };
     public static UIElement BigSpinner() => new Grid { Children = { Spinner(28).With(r => { r.HorizontalAlignment = HorizontalAlignment.Center; r.VerticalAlignment = VerticalAlignment.Center; }) } };
@@ -237,7 +274,7 @@ static class W
     /// A text box with no frame of its own, for use inside a panel.
     public static TextBox Bare(string placeholder, double size)
     {
-        var t = new TextBox { PlaceholderText = placeholder, FontSize = size, BorderThickness = new Thickness(0), Background = Theme.Clear, MinHeight = 0, Padding = new Thickness(4, 3, 4, 3), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        var t = new TextBox { PlaceholderText = placeholder, FontSize = size, BorderThickness = new Thickness(0), Background = Theme.Clear, MinHeight = 0, Padding = new Thickness(2, 5, 4, 5), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
         foreach (var k in new[] { "TextControlBackground", "TextControlBackgroundPointerOver", "TextControlBackgroundFocused", "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused" }) t.Resources[k] = Theme.Clear;
         t.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
         t.Resources["TextControlBorderThemeThickness"] = new Thickness(0);
@@ -312,7 +349,18 @@ sealed class RowList : Grid
         st.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
         st.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0)));
         st.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+        // Square, edge to edge: highlights meet the row dividers exactly.
+        st.Setters.Add(new Setter(Control.CornerRadiusProperty, new CornerRadius(0)));
         return st;
+    }
+
+    /// No accent stripe on selected rows, and the hover highlight is drawn by
+    /// the row itself so it fills the space between dividers.
+    internal static void Plain(ListViewBase l, bool ownHover)
+    {
+        l.Resources["ListViewItemSelectionIndicatorVisualEnabled"] = false;
+        if (!ownHover) return;
+        foreach (var k in new[] { "ListViewItemBackgroundPointerOver", "ListViewItemBackgroundPressed" }) l.Resources[k] = Theme.Clear;
     }
 
     readonly ListView list = new() { IsItemClickEnabled = true, ItemTemplate = template, ItemContainerTransitions = new TransitionCollection() };
@@ -324,6 +372,7 @@ sealed class RowList : Grid
     public RowList(bool select = false)
     {
         list.ItemContainerStyle = ItemStyle();
+        Plain(list, true);
         list.SelectionMode = select ? ListViewSelectionMode.Single : ListViewSelectionMode.None;
         list.ItemsSource = boxes;
         list.ContainerContentChanging += (_, e) => { if (e.InRecycleQueue) Clear(e.ItemContainer); else if (e.Item is Box b) Fill(e.ItemContainer, b); };
@@ -349,6 +398,16 @@ sealed class RowList : Grid
         if (c.ContentTemplateRoot is not Border b) return;
         var v = box.Row.Build();
         b.Child = v;
+        b.Background = Theme.Clear;
+        if (b.Tag == null)
+        {
+            b.Tag = true;
+            void Off() => b.Background = Theme.Clear;
+            b.PointerEntered += (_, _) => b.Background = Theme.AltHover;
+            b.PointerExited += (_, _) => Off();
+            b.PointerCanceled += (_, _) => Off();
+            b.PointerCaptureLost += (_, _) => Off();
+        }
         b.Padding = box.Row.Padding;
         b.BorderBrush = Theme.Divider;
         b.BorderThickness = new Thickness(0, 0, 0, box.Row.Heading ? 0 : 1);

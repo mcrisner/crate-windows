@@ -9,11 +9,13 @@ sealed class HistoryScreen : Screen
 {
     static readonly (HistoryColumn Column, string Title, double Min, double Width)[] columns =
         [(HistoryColumn.title, "Title", 110, 240), (HistoryColumn.artist, "Artist", 90, 200), (HistoryColumn.source, "Source", 60, 95), (HistoryColumn.quality, "Quality", 60, 95), (HistoryColumn.result, "Result", 70, 120), (HistoryColumn.date, "Date", 110, 150)];
-    static readonly DataTemplate template = (DataTemplate)XamlReader.Load("<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><Grid Height='24'/></DataTemplate>");
+    static readonly DataTemplate template = (DataTemplate)XamlReader.Load("<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><Grid Height='28'/></DataTemplate>");
 
-    readonly TextBox search = new() { PlaceholderText = "Search history", Width = 200, FontSize = 13, MinHeight = 0 };
+    readonly TextBox search = W.Bare("Search history", 13);
+    readonly Border searchBox;
+    readonly Button clearAll;
     readonly ListView list = new() { SelectionMode = ListViewSelectionMode.Extended, ItemTemplate = template, ItemContainerTransitions = new TransitionCollection() };
-    readonly Grid header = new() { Height = 28 }, table = W.Grid_(rows: "auto,*");
+    readonly Grid header = new() { Height = 30 }, table = W.Grid_(rows: "auto,*");
     readonly TextBlock[] arrows = new TextBlock[6];
     readonly double[] widths = columns.Select(c => c.Width).ToArray();
     readonly StackPanel empty = W.TopMessage("No history yet", G.Clock, "Finished and skipped tracks are listed here."), none = W.TopMessage("No matches", G.Search);
@@ -31,7 +33,7 @@ sealed class HistoryScreen : Screen
             arrows[i] = W.Text("", 10, Theme.Secondary);
             var b = new Button
             {
-                Content = W.Row(6, W.Text(columns[i].Title, 11, Theme.Secondary, medium: true), arrows[i]), Background = Theme.Clear, BorderThickness = new Thickness(0), Padding = new Thickness(2, 0, 2, 0), MinHeight = 0,
+                Content = W.Row(6, W.Text(columns[i].Title, 12, Theme.Secondary, medium: true), arrows[i]), Background = Theme.Clear, BorderThickness = new Thickness(0), Padding = new Thickness(4, 0, 8, 0), MinHeight = 0, CornerRadius = new CornerRadius(0),
                 HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
             };
             b.Click += (_, _) => SortBy(columns[n].Column);
@@ -40,6 +42,9 @@ sealed class HistoryScreen : Screen
         }
         var headBox = new Border { Child = header, Padding = new Thickness(16, 0, 16, 0), BorderBrush = Theme.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };
         list.ItemContainerStyle = RowList.ItemStyle();
+        RowList.Plain(list, false);
+        searchBox = W.SearchBox(search, 200);
+        clearAll = W.Button("Clear History…", AskClear, help: "Empty this list. Files and playlists aren't affected.");
         list.ContainerContentChanging += Fill;
         list.DoubleTapped += (_, e) => { if (Clicked(e.OriginalSource) is { } h) Reveal(Target(h)); };
         list.ContextRequested += OnMenu;
@@ -47,13 +52,23 @@ sealed class HistoryScreen : Screen
         table.Children.Add(headBox);
         table.Children.Add(list.At(0, 1));
         table.Children.Add(none.At(0, 1));
+        RowDefinitions.Add(new());
+        RowDefinitions.Add(new() { Height = GridLength.Auto });
         Children.Add(table);
         Children.Add(empty);
+        var foot = W.Grid_("*,auto", kids: [clearAll.At(1)]);
+        foot.Margin = new Thickness(16, 8, 16, 12);
+        Children.Add(foot.At(0, 1));
         search.TextChanged += (_, _) => { query = search.Text; input = null; Refresh(); };
     }
 
     public override string Title => "History";
-    public override UIElement? Actions => search;
+    public override UIElement? Actions => searchBox;
+
+    async void AskClear()
+    {
+        if (await Ask.Confirm("Clear history?", "This empties the History list and can't be undone. Your files and playlists aren't affected.", $"Clear {C.History.Count} Entries")) C.ClearHistory();
+    }
     public override void FocusSearch() => search.Focus(FocusState.Programmatic);
 
     /// Drag to resize a column.
@@ -88,10 +103,11 @@ sealed class HistoryScreen : Screen
         if (g.Children.Count == 0)
         {
             g.Padding = new Thickness(16, 0, 16, 0);
+            g.VerticalAlignment = VerticalAlignment.Stretch;
             for (int i = 0; i < 6; i++)
             {
                 g.ColumnDefinitions.Add(new() { Width = new GridLength(widths[i]) });
-                g.Children.Add(W.Text("", 13, digits: i is 3 or 5).Pad(2, 0, 2, 0).At(i));
+                g.Children.Add(W.Text("", 13, digits: i is 3 or 5).Pad(4, 0, 8, 0).At(i));
             }
         }
         else for (int i = 0; i < 6; i++) g.ColumnDefinitions[i].Width = new GridLength(widths[i]);
@@ -129,6 +145,7 @@ sealed class HistoryScreen : Screen
         for (int i = 0; i < 6; i++) arrows[i].Text = columns[i].Column == sort.Column ? (sort.Ascending ? "▲" : "▼") : "";
         empty.Show(all.Count == 0);
         table.Show(all.Count > 0);
+        clearAll.IsEnabled = all.Count > 0;
         none.Show(rows.Count == 0);
     }
 

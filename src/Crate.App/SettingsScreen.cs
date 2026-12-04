@@ -4,85 +4,81 @@ namespace CrateUI;
 
 sealed class SettingsScreen : Screen
 {
-    readonly TextBlock library = W.Text(AppSettings.LibraryFolder, 13, Theme.Secondary), cookies = W.Text("", 13, Theme.Secondary), saved = W.Text("Saved.", 11, Theme.Secondary), status = W.Text("", 11, Theme.Secondary, lines: 2);
+    readonly TextBlock library = W.Text(AppSettings.LibraryFolder, 13, Theme.Secondary), cookies = W.Text("", 13, Theme.Secondary), status = W.Text("", 12, Theme.Secondary, lines: 2);
     readonly Button clearCookies, check;
 
     public SettingsScreen()
     {
         clearCookies = W.Button("Clear", () => { AppSettings.CookiesFile = null; Cookies(); });
-        check = W.Button("Check for updates", () => _ = App.Window.Updates.Check());
-        saved.Show(false);
-        var id = new TextBox { Text = Secrets.Get("spotify-client-id") ?? "", Width = 260, FontSize = 13 };
-        var secret = new PasswordBox { Password = Secrets.Get("spotify-client-secret") ?? "", Width = 260, FontSize = 13 };
-        var key = new PasswordBox { Password = Secrets.Get("odesli-api-key") ?? "", Width = 260, FontSize = 13 };
-        key.PasswordChanged += (_, _) => Secrets.Set("odesli-api-key", key.Password);
-        var best = new ToggleSwitch { IsOn = AppSettings.PreferBestQuality, OnContent = "", OffContent = "", MinWidth = 0 };
-        best.Toggled += (_, _) => AppSettings.PreferBestQuality = best.IsOn;
-        var opus = new ComboBox { FontSize = 13 };
-        foreach (var f in Enum.GetValues<OpusFallback>()) opus.Items.Add(AppSettings.Label(f));
-        opus.SelectedIndex = (int)AppSettings.OpusFallback;
-        opus.SelectionChanged += (_, _) => AppSettings.OpusFallback = (OpusFallback)opus.SelectedIndex;
+        check = W.Button("Check for Updates", () => _ = App.Window.Updates.Check());
+        var best = W.Switch(AppSettings.PreferBestQuality, on => AppSettings.PreferBestQuality = on);
 
-        var form = W.Col(18,
-            Section("Library", null,
+        var form = W.Col(20,
+            Section("Library",
                 Line("Library folder", W.Row(8, Short(library), W.Button("Choose…", ChooseLibrary))),
                 Line("Duplicate length tolerance", Number(AppSettings.DurationTolerance, 0.5, 10, 0.5, v => AppSettings.DurationTolerance = v, "seconds"))),
-            Section("Downloads", null,
-                Line("YouTube Music cookies", W.Row(8, Short(cookies), W.Button("Choose…", ChooseCookies), clearCookies)),
+            Section("Downloads",
+                Line(W.Row(4, W.Text("YouTube Music cookies"), CookieHelp()), W.Row(8, Short(cookies), clearCookies, W.Button("Choose…", ChooseCookies))),
                 Line("Look for higher-quality sources", best, "Before using YouTube Music (AAC 128, or 256 with cookies), check the artist's own SoundCloud upload for AAC 160 or a downloadable original."),
-                Line("Opus fallback format", opus),
                 Line("Simultaneous downloads", Number(AppSettings.Concurrency, 1, 6, 1, v => AppSettings.Concurrency = (int)v)),
                 Line("Pause between Upgrades scans", Number(AppSettings.ScanPause, 0.5, 10, 0.5, v => AppSettings.ScanPause = v, "seconds"))),
-            Section("Spotify developer app", "Only used when spotDL's default mode can't read a link. Stored in Windows Credential Manager.",
-                Line("Client ID", id), Line("Client secret", secret),
-                Line("", W.Row(8, saved, W.Button("Save to Credential Manager", () =>
-                {
-                    Secrets.Set("spotify-client-id", id.Text.Trim());
-                    Secrets.Set("spotify-client-secret", secret.Password.Trim());
-                    saved.Show(true);
-                })))),
-            Section("Cross-platform lookup", "Optional. Finds the same track on other platforms when a match fails. Stored in Windows Credential Manager.", Line("song.link API key (optional)", key)),
-            Section("Updates", null, Line($"Crate {App.Window.Updates.Version}", W.Row(8, status, check))));
-        form.MaxWidth = 560;
-        form.Margin = new Thickness(16, 12, 16, 24);
+            Section("Updates", Line($"Crate {App.Window.Updates.Version}", W.Row(10, status, check))));
+        form.MaxWidth = 600;
+        form.Margin = new Thickness(16, 8, 16, 24);
         Children.Add(new ScrollViewer { Content = form, HorizontalScrollMode = ScrollMode.Disabled });
         Cookies();
     }
 
     public override string Title => "Settings";
 
-    static TextBlock Short(TextBlock t) { t.MaxWidth = 220; return t; }
+    static TextBlock Short(TextBlock t) { t.MaxWidth = 240; return t; }
 
-    static FrameworkElement Section(string title, string? footer, params FrameworkElement[] lines)
+    /// What the cookies file is for, and how to make one.
+    static Button CookieHelp()
+    {
+        Button? b = null;
+        var body = W.Col(8, W.Text("YouTube Music cookies", 14, bold: true),
+            W.Wrap("Without them, songs from Spotify and Apple Music links come from YouTube Music at AAC 128 kbps. With a YouTube Music Premium account's cookies, they come at AAC 256 kbps."),
+            W.Text("How to get them", 13, bold: true).Pad(0, 4, 0, 0),
+            W.Wrap("1. Sign in to music.youtube.com in your browser with your Premium account.\n2. Use a cookies.txt export extension to save the site's cookies in Netscape format.\n3. Choose that file here."),
+            W.Wrap("Keep the file private: it can sign in to your account. If downloads drop back to 128 kbps, the cookies have expired, so export them again.", 13, Theme.Secondary));
+        body.Width = 340;
+        b = W.IconButton(G.Info, "What this is and how to get it", () => new Flyout { Content = body }.ShowAt(b), 14, Theme.Secondary);
+        b.Padding = new Thickness(3);
+        return b;
+    }
+
+    /// A titled card of rows, each the same height, divided by hairlines.
+    static FrameworkElement Section(string title, params FrameworkElement[] lines)
     {
         var rows = new StackPanel();
         for (int i = 0; i < lines.Length; i++)
-            rows.Children.Add(new Border { Child = lines[i], Padding = new Thickness(0, 7, 0, 7), BorderBrush = Theme.Divider, BorderThickness = new Thickness(0, i == 0 ? 0 : 1, 0, 0) });
-        var s = W.Group(title, rows);
-        if (footer != null) s.Children.Add(W.Wrap(footer, 11, Theme.Secondary));
-        return s;
+            rows.Children.Add(new Border { Child = lines[i], MinHeight = 48, Padding = new Thickness(0, 8, 0, 8), BorderBrush = Theme.Divider, BorderThickness = new Thickness(0, i == 0 ? 0 : 1, 0, 0) });
+        return W.Group(title, rows, new Thickness(14, 0, 14, 0));
     }
 
-    static FrameworkElement Line(string label, FrameworkElement control, string? note = null)
+    static FrameworkElement Line(string label, FrameworkElement control, string? note = null) => Line(W.Text(label), control, note);
+    static FrameworkElement Line(FrameworkElement label, FrameworkElement control, string? note = null)
     {
-        var text = W.Col(2, W.Text(label));
-        if (note != null) text.Children.Add(W.Wrap(note, 11, Theme.Secondary));
+        var text = W.Col(2, label);
+        if (note != null) text.Children.Add(W.Wrap(note, 12, Theme.Secondary));
         text.VerticalAlignment = control.VerticalAlignment = VerticalAlignment.Center;
         control.HorizontalAlignment = HorizontalAlignment.Right;
-        return W.Grid_("*,auto", colGap: 12, kids: [text, control.At(1)]);
+        return W.Grid_("*,auto", colGap: 16, kids: [text, control.At(1)]).With(g => g.VerticalAlignment = VerticalAlignment.Center);
     }
 
     static FrameworkElement Number(double value, double min, double max, double step, Action<double> set, string? unit = null)
     {
-        var n = new NumberBox { Value = value, Minimum = min, Maximum = max, SmallChange = step, LargeChange = step, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline, Width = 130, FontSize = 13 };
+        var n = new NumberBox { Value = value, Minimum = min, Maximum = max, SmallChange = step, LargeChange = step, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, Width = 84, FontSize = 13 };
         n.ValueChanged += (_, e) => { if (double.IsNaN(e.NewValue)) n.Value = e.OldValue; else set(e.NewValue); };
-        return unit == null ? n : W.Row(8, n, W.Text(unit, 12, Theme.Secondary));
+        // The same right edge with or without a unit.
+        return W.Grid_("auto,64", colGap: 8, kids: [n, W.Text(unit ?? "", 13, Theme.Secondary).At(1)]);
     }
 
     void Cookies()
     {
         var c = AppSettings.CookiesFile;
-        cookies.Text = c == null ? "None (expect 128 kbps)" : AppSettings.ExistingCookies == null ? $"Not found: {c}" : c;
+        cookies.Text = c == null ? "None (expect 128 kbps)" : AppSettings.ExistingCookies == null ? $"Not found: {c}" : Path.GetFileName(c);
         cookies.Help(c);
         clearCookies.Show(c != null);
     }
@@ -98,6 +94,7 @@ sealed class SettingsScreen : Screen
             if (await p.PickSingleFolderAsync() is not { } f || string.IsNullOrEmpty(f.Path)) return;
             AppSettings.LibraryFolder = f.Path;
             library.Text = f.Path;
+            library.Help(f.Path);
             await C.LibraryFolderChanged();
         }
         catch { Shell.Beep(); }
@@ -121,6 +118,7 @@ sealed class SettingsScreen : Screen
     {
         var u = App.Window.Updates;
         status.Text = u.Status ?? "";
+        status.Show(status.Text.Length > 0);
         check.IsEnabled = !u.Checking && !u.Ready;
     }
 }

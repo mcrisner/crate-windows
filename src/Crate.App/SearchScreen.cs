@@ -51,8 +51,23 @@ sealed class SearchModel : Observed
         Raise();
     }
 
-    /// Opens the Spotify or SoundCloud session before you start typing.
-    public void Warm() { var s = Source; _ = Task.Run(() => Search.Warm(s)); }
+    /// Opens the Spotify and SoundCloud sessions in the background as soon as
+    /// Search opens, so the first search on either source has no wait.
+    public void Warm() { foreach (var s in Enum.GetValues<SearchSource>()) _ = Task.Run(() => Search.Warm(s)); }
+
+    /// After a search, the other sources are searched quietly too, so
+    /// switching to one shows its results at once.
+    async void Prefetch(SearchSource done, string q, int mine)
+    {
+        await Task.Delay(800);
+        foreach (var s in Enum.GetValues<SearchSource>())
+        {
+            var key = $"{s}|{q.ToLowerInvariant()}";
+            if (s == done || mine != run || cache.ContainsKey(key)) continue;
+            try { var r = await Task.Run(() => Search.Run(s, q, CancellationToken.None)); if (cache.Count > 40) cache.Clear(); cache[key] = (r, DateTime.UtcNow); }
+            catch { }
+        }
+    }
 
     void Clear() { Results = new([], [], []); Selected.Clear(); Matches = []; Error = null; Searched = false; }
     public void Reset() { cts?.Cancel(); run++; Searching = false; Term = ""; Clear(); Raise(); }
@@ -83,6 +98,7 @@ sealed class SearchModel : Observed
             {
                 if (cache.Count > 40) cache.Clear();
                 cache[key] = (r, DateTime.UtcNow);
+                Prefetch(src, q, mine);
             }
             Clear();
             ShownSource = src;
@@ -134,7 +150,7 @@ sealed class SearchScreen : Screen
         field.IsSpellCheckEnabled = false;
         field.TextChanged += (_, _) => { if (field.Text == model.Term) return; model.Term = field.Text; model.Run(C, false); Refresh(); };
         field.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; model.Run(C, true); } };
-        main.Children.Add(W.Panel(W.Grid_("auto,*,auto,auto", colGap: 10, kids: [W.Icon(G.Search, 16, Theme.Secondary), field.At(1), spinner.At(2), clear.At(3)])));
+        main.Children.Add(W.Panel(W.Grid_("24,*,auto,auto", colGap: 6, kids: [W.Icon(G.Search, 16, Theme.Secondary), field.At(1), spinner.At(2), clear.At(3)]).With(g => g.MinHeight = 32)));
         results.Children.Add(filter);
         results.Children.Add(list.At(0, 1));
         results.Children.Add(message.At(0, 1));
@@ -248,7 +264,7 @@ sealed class SearchScreen : Screen
         text.VerticalAlignment = VerticalAlignment.Center;
         UIElement art = c.Kind == CollectionKind.appleArtist ? new Grid { Width = 42, Height = 42, Children = { W.Icon(G.Contact, 34, Theme.Tertiary) } } : W.Art(c.ArtworkURL, 42, c.IsRound);
         return W.Grid_("auto,*,auto", colGap: 12, kids: [art, text.At(1), W.Icon("", 10, Theme.Tertiary).At(2)]);
-    }) { Click = () => open(c), Padding = new Thickness(16, 3, 16, 3) };
+    }) { Click = () => open(c), Padding = new Thickness(16, 6, 16, 6) };
 
     internal static Row TrackRow(TrackMetadata t, HashSet<string> selected, Dictionary<string, LibraryMatch> matches, bool showAlbum, int? number, Action changed)
     {
@@ -256,9 +272,8 @@ sealed class SearchScreen : Screen
         bool on = selected.Contains(t.SourceURL);
         return new Row(t.SourceURL, $"{on}|{match}", () =>
         {
-            var check = new CheckBox { IsChecked = on, MinWidth = 0, MinHeight = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center }.Name("Select " + t.TaggedTitle);
-            check.Click += (_, _) => { if (check.IsChecked == true) selected.Add(t.SourceURL); else selected.Remove(t.SourceURL); changed(); };
-            FrameworkElement lead = number is { } n ? W.Text(n.ToString(), 13, Theme.Secondary, digits: true).With(x => { x.Width = 24; x.TextAlignment = TextAlignment.Right; })
+            var check = W.Check(on, v => { if (v) selected.Add(t.SourceURL); else selected.Remove(t.SourceURL); changed(); }, "Select " + t.TaggedTitle);
+            FrameworkElement lead = number is { } n ? W.Text(n.ToString(), 13, Theme.Secondary, digits: true).With(x => { x.Width = 20; x.TextAlignment = TextAlignment.Right; })
                 : W.Art(t.ArtworkURL?.Replace("3000x3000bb", "200x200bb").Replace("ab67616d0000b273", "ab67616d00001e02"), 36);
             var text = W.Col(2, W.Text(t.TaggedTitle, 13, medium: true), W.Text(Text.Dots(t.DisplayArtist, showAlbum ? t.Album : null), 12, Theme.Secondary));
             text.VerticalAlignment = VerticalAlignment.Center;
@@ -270,7 +285,7 @@ sealed class SearchScreen : Screen
                 LibraryMatch.possible => "Same name as a file you have, but the length differs or is unknown. Crate will ask.", _ => "Download",
             }, () => C.Enqueue([t]), 15);
             return W.Grid_("auto,auto,*,auto,auto,auto", colGap: 12, kids: [check, lead.At(1), text.At(2), pill?.At(3), time.At(4), get.At(5)]);
-        });
+        }) { Padding = new Thickness(16, 6, 12, 6) };
     }
 }
 
@@ -298,6 +313,8 @@ sealed class CollectionPage : DetailPage
     readonly RowList list = new();
     readonly TextBlock detail = W.Text("", 12, Theme.Secondary, digits: true);
     readonly Button all, some;
+    readonly TextBlock allText;
+    bool checkedAll;
     readonly HashSet<string> selected = [];
     List<TrackMetadata> tracks = [];
     Dictionary<string, LibraryMatch> matches = [];
@@ -306,11 +323,10 @@ sealed class CollectionPage : DetailPage
     public CollectionPage(CollectionRef r, SearchScreen owner) : base(r.Title)
     {
         this.r = r;
-        all = W.Labeled(G.Download, r.IsAlbum ? "Download Album" : "Download All", () => C.Enqueue(tracks, r, tracks.Count), true);
+        allText = W.Text(r.IsAlbum ? "Download Album" : "Download All");
+        all = W.Button(W.Row(6, W.Icon(G.Download), allText), () => _ = C.EnqueueMissing(tracks, r), true);
         some = W.Button("", () => { C.Enqueue(tracks.Where(t => selected.Contains(t.SourceURL)).ToList(), r, tracks.Count); selected.Clear(); Refresh(); });
-        var pick = new DropDownButton { Content = "Select", FontSize = 13, MinHeight = 0, Padding = new Thickness(12, 4, 12, 5), Flyout = W.Menu(
-            W.Item("All", () => Pick(_ => true)), W.Item("Not in Library", () => Pick(t => matches.GetValueOrDefault(t.SourceURL) != LibraryMatch.inLibrary)), W.Item("None", () => Pick(_ => false))) };
-        var text = W.Col(4, W.Text(r.Title, 17, bold: true, lines: 2), W.Text(r.Subtitle, 15, Theme.Secondary), detail, W.Row(8, all, some, pick).Pad(0, 6, 0, 0));
+        var text = W.Col(4, W.Text(r.Title, 17, bold: true, lines: 2), W.Text(r.Subtitle, 15, Theme.Secondary), detail, W.Row(8, all, some).Pad(0, 6, 0, 0));
         text.VerticalAlignment = VerticalAlignment.Bottom;
         var head = W.Grid_("auto,*", colGap: 16, kids: [W.Art(r.ArtworkURL, 120), text.At(1)]);
         head.Margin = new Thickness(16);
@@ -319,8 +335,6 @@ sealed class CollectionPage : DetailPage
         Refresh();
         Load();
     }
-
-    void Pick(Func<TrackMetadata, bool> f) { selected.Clear(); foreach (var t in tracks.Where(f)) selected.Add(t.SourceURL); Refresh(); }
 
     async void Load()
     {
@@ -331,6 +345,7 @@ sealed class CollectionPage : DetailPage
             Body(list);
             Refresh();
             matches = await SearchModel.MatchAll(C, tracks);
+            checkedAll = true;
             Refresh();
         }
         catch (Exception e) { loading = false; Body(W.TopMessage("Couldn't load tracks", G.Warning, e.Message)); Refresh(); }
@@ -339,8 +354,11 @@ sealed class CollectionPage : DetailPage
     public override void Refresh()
     {
         detail.Text = Text.Dots(r.Year, loading && r.TrackCount == 0 ? null : $"{(loading ? r.TrackCount : tracks.Count)} tracks");
-        all.IsEnabled = tracks.Count > 0;
-        some.IsEnabled = selected.Count > 0;
+        int missing = tracks.Count(t => matches.GetValueOrDefault(t.SourceURL) != LibraryMatch.inLibrary);
+        allText.Text = !checkedAll || missing == tracks.Count ? (r.IsAlbum ? "Download Album" : "Download All") : $"Download {missing} Not in Library";
+        all.IsEnabled = tracks.Count > 0 && checkedAll && missing > 0;
+        all.Help(checkedAll && missing == 0 ? "Every track is already in your library" : "Tracks you already have stay out of the queue but stay in the playlist");
+        some.Show(selected.Count > 0);
         some.Content = $"Download {selected.Count} Selected";
         list.Update(tracks.Select((t, i) => SearchScreen.TrackRow(t, selected, matches, false, r.IsAlbum ? t.TrackNumber ?? i + 1 : null, Refresh)).ToList());
     }

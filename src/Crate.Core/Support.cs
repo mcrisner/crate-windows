@@ -128,7 +128,9 @@ public static class AppSettings
     public static string? CookiesFile { get { var s = Get("cookiesFile"); return string.IsNullOrEmpty(s) ? null : s; } set => Set("cookiesFile", value); }
     public static string? ExistingCookies => CookiesFile is { } c && File.Exists(c) ? c : null;
     public static int Concurrency { get => (int)Num("concurrency", 3); set => Num("concurrency", Math.Clamp(value, 1, 8), true); }
-    public static OpusFallback OpusFallback { get => Get("opusFallback") == "m4a" ? OpusFallback.m4a : OpusFallback.aiff; set => Set("opusFallback", value.ToString()); }
+    /// Opus-only sources become AIFF: rekordbox plays it, and decoding to
+    /// uncompressed audio adds no second round of lossy compression.
+    public static OpusFallback OpusFallback => OpusFallback.aiff;
     public static string Label(OpusFallback f) => f == OpusFallback.aiff ? "AIFF (lossless container)" : "M4A (AAC 256 kbps)";
     /// Check the artist's SoundCloud for a better-sounding upload before using spotDL's YouTube Music match.
     public static bool PreferBestQuality { get => Get("preferBestQuality") != "false"; set => Set("preferBestQuality", value ? "true" : "false"); }
@@ -271,6 +273,7 @@ public static class Text
     public static string F0(double d) => d.ToString("0", CultureInfo.InvariantCulture);
     public static string F1(double d) => d.ToString("0.0", CultureInfo.InvariantCulture);
     public static string Time(DateTime d) => d.ToString("t");
+    public static string Tracks(int n) => n == 1 ? "1 track indexed" : $"{n:N0} tracks indexed";
     public static string Dots(params string?[] parts) => string.Join(" · ", parts.Where(p => !string.IsNullOrEmpty(p)));
 }
 
