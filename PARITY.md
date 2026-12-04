@@ -25,6 +25,3 @@
 - Characters Windows doesn't allow in file names are replaced.
 - A few unusual Unicode letters may compare differently when matching titles.
 - The Mac's file and playlist history isn't imported.
-
-## Known risk
-- The spec asked for .NET 8. Microsoft stopped supporting it on November 10, 2026. It still works because it's bundled, but gets no more security fixes.
