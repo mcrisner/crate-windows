@@ -44,6 +44,22 @@ public class NormalizerTests
     [InlineData("II. Zealots of Stockholm [Free Information]", "II. Zealots of Stockholm [Free Information]")]
     public void PromoRemovedVersionsKept(string a, string b) => Assert.Equal(b, Normalizer.WithoutPromo(a));
 
+    [Fact] public void SetLinksAndMissingNote()
+    {
+        var l = LinkDetector.Detect("https://soundcloud.com/a/sets/b/s-XyZ?si=1 https://soundcloud.com/a/sets/b");
+        Assert.All(l, x => Assert.Equal(LinkKind.set, x.Kind));
+        Assert.Equal(["https://soundcloud.com/a/sets/b/s-XyZ", "https://soundcloud.com/a/sets/b"], l.Select(x => x.Url));
+        Assert.Null(SoundCloudResolver.MissingNote(5, 5));
+        Assert.Contains("2 couldn't", SoundCloudResolver.MissingNote(5, 3));
+    }
+    [Fact] public void SetReadsInOrderWithItsName()
+    {
+        var j = Json.Obj("""{"title":"My Set","total":3,"tracks":[{"id":2,"title":"B","user":"u","permalink_url":"https://soundcloud.com/u/b"},{"id":9},{"id":1,"title":"A","user":"u","permalink_url":"https://soundcloud.com/u/a"}]}""")!;
+        var (t, total) = SoundCloudSearch.ReadSet(j);
+        Assert.Equal(["B", "A"], t.Select(x => x.Title));
+        Assert.Equal(3, total);
+        Assert.All(t, x => Assert.Equal("My Set", x.ListName));
+    }
     [Fact] public void LinkDetection()
     {
         var l = LinkDetector.Detect("""

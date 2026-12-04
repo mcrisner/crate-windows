@@ -1,7 +1,7 @@
 # Not at parity with the Mac app
 
 ## Not tested yet
-- The whole app was written on a Mac without a Windows compiler. The first GitHub Actions run is the first compile and the first test run.
+- It was written on a Mac. GitHub builds it, runs the core tests and checks that the app starts; nobody has used it on a PC yet.
 - The screens have never been seen. Spacing, icons, light and dark, dragging links in, and keyboard shortcuts need a look on a real PC.
 - Installing, updating and delta updates can only be tested from the second release on.
 
@@ -13,7 +13,6 @@
 - High-contrast themes aren't specially handled.
 
 ## Same as the Mac, but worth knowing
-- Pasted SoundCloud set links don't work ("SoundCloud sets are coming in Phase 2."). Sets found through Search do.
 - YouTube and Bandcamp links can't be queued ("arrive in a later phase").
 
 ## Windows differences on purpose

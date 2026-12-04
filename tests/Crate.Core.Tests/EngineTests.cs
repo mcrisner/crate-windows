@@ -150,8 +150,8 @@ public class SearchHelperTests : TempTest
     [EngineFact] public async Task CancelledRequestIsSkipped()
     {
         var h = Make("    time.sleep(0.4)\n" + Reply);
+        // The first call holds the turn as soon as it is made.
         var a = h.Call(["1"]);
-        await Task.Delay(100);
         using var cts = new CancellationTokenSource();
         var b = h.Call(["2"], cts.Token);
         cts.Cancel();

@@ -412,7 +412,9 @@ public sealed class QueueController : Observed
                 }));
                 item.Progress = null;
                 return list;
-            case SourceKind.soundcloud: return await SoundCloudResolver.Resolve(item.Link, handle, log);
+            case SourceKind.soundcloud:
+                if (item.Link.Kind == LinkKind.set) item.Message = "Reading the set…";
+                return await SoundCloudResolver.Resolve(item.Link, handle, log);
             case SourceKind.appleMusic: return await AppleMusicResolver.Resolve(item.Link, log, handle.Token);
             default:
                 Fail(item, $"{item.Link.Source.Label()} links arrive in a later phase.", 1);
@@ -707,7 +709,7 @@ public sealed class QueueController : Observed
             c.Append($"From {parent.Link.Kind} \"{title}\" (#{i + 1} of {tracks.Count})");
             return c;
         }).ToList();
-        var batch = new Batch(parent.Link, title, children.Select(c => c.Id).ToList()) { Notes = parent.Log.Where(l => l.Contains("Warning") || l.Contains("skipped")).ToList() };
+        var batch = new Batch(parent.Link, title, children.Select(c => c.Id).ToList()) { Notes = parent.Log.Where(l => l.Contains("Warning:") || l.Contains("; skipped")).Select(l => l[Math.Min(9, l.Length)..].Replace("Warning: ", "")).ToList() };
         foreach (var c in children) c.BatchID = batch.Id;
         Batches.Insert(0, batch);
         int idx = Math.Max(0, Items.FindIndex(i => i.Id == parent.Id));

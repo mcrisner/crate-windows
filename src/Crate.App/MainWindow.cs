@@ -101,7 +101,7 @@ public sealed class MainWindow : Window
         };
     }
 
-    Screen? Current => screens.GetValueOrDefault(current);
+    new Screen? Current => screens.GetValueOrDefault(current);
 
     UIElement Footer()
     {

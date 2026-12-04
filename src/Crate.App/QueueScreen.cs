@@ -221,7 +221,7 @@ sealed class QueueScreen : Screen
             if (visible.Count == 0) continue;
             var members = C.ItemsIn(b);
             int N(params Stage[] s) => members.Count(m => s.Contains(m.Stage));
-            var bsig = $"{N(Stage.ready)}|{N(Stage.alreadyInLibrary)}|{N(Stage.needsAttention, Stage.needsDecision)}|{members.Count(m => m.Stage.IsActive())}|{N(Stage.cancelled)}|{b.XmlWritten}|{b.PlaylistName}";
+            var bsig = $"{N(Stage.ready)}|{N(Stage.alreadyInLibrary)}|{N(Stage.needsAttention, Stage.needsDecision)}|{members.Count(m => m.Stage.IsActive())}|{N(Stage.cancelled)}|{b.XmlWritten}|{b.PlaylistName}|{b.Notes.Count}";
             rows.Add(new($"b{b.Id}", bsig, () => BatchHeader(b, members)) { Heading = true, Padding = new Thickness(16, 6, 16, 6) });
             rows.AddRange(visible.Select(ItemRow));
         }
@@ -266,7 +266,10 @@ sealed class QueueScreen : Screen
             W.Text($"{b.Link.Source.Label()} {b.Link.Kind} · {members.Count} tracks", 12, Theme.Secondary).At(2), (b.XmlWritten ? W.Pill("In rekordbox Inbox", G.Check, Theme.Green) : null)?.At(3)]);
         var pills = W.Row(6, done > 0 ? W.Pill($"{done} downloaded", null, Theme.Green) : null, already > 0 ? W.Pill($"{already} already in library") : null,
             working > 0 ? W.Pill($"{working} in progress", null, Theme.Accent) : null, attention > 0 ? W.Pill($"{attention} need attention", null, Theme.Orange) : null);
-        return W.Col(6, top, W.Grid_("*,auto", kids: [pills, W.Text($"{finished} of {members.Count}", 11, Theme.Secondary, digits: true).At(1)]), W.Bar(finished, members.Count, attention > 0));
+        var col = W.Col(6, top, W.Grid_("*,auto", kids: [pills, W.Text($"{finished} of {members.Count}", 11, Theme.Secondary, digits: true).At(1)]));
+        foreach (var n in b.Notes) col.Children.Add(W.Grid_("auto,*", colGap: 4, kids: [W.Icon(G.Warning, 11, Theme.Orange), W.Wrap(n, 11, Theme.Orange).At(1)]));
+        col.Children.Add(W.Bar(finished, members.Count, attention > 0));
+        return col;
     }
 }
 

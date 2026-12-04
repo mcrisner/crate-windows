@@ -54,6 +54,11 @@ def handle(cmd, arg=""):
                            "followers": x.followers_count, "avatar_url": x.avatar_url} for x in u.result()]}
     if cmd == "set":
         return {"tracks": [track(t) for t in full_tracks(client().get_playlist(int(arg)).tracks)]}
+    if cmd == "seturl":
+        p = client().resolve(arg)
+        if p is None or not hasattr(p, "tracks"):
+            raise ValueError("SoundCloud didn't recognise this set")
+        return {"title": p.title, "total": p.track_count, "tracks": [track(t) for t in full_tracks(p.tracks)]}
     if cmd == "user":
         return {"tracks": [track(t) for t in itertools.islice(client().get_user_tracks(int(arg), limit=50), 100)]}
     raise ValueError(cmd)

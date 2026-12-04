@@ -25,10 +25,10 @@ sealed class SettingsScreen : Screen
 
         var form = W.Col(18,
             Section("Library", null,
-                Line("Library folder", W.Row(8, Clip(library), W.Button("Choose…", ChooseLibrary))),
+                Line("Library folder", W.Row(8, Short(library), W.Button("Choose…", ChooseLibrary))),
                 Line("Duplicate length tolerance", Number(AppSettings.DurationTolerance, 0.5, 10, 0.5, v => AppSettings.DurationTolerance = v, "seconds"))),
             Section("Downloads", null,
-                Line("YouTube Music cookies", W.Row(8, Clip(cookies), W.Button("Choose…", ChooseCookies), clearCookies)),
+                Line("YouTube Music cookies", W.Row(8, Short(cookies), W.Button("Choose…", ChooseCookies), clearCookies)),
                 Line("Look for higher-quality sources", best, "Before using YouTube Music (AAC 128, or 256 with cookies), check the artist's own SoundCloud upload for AAC 160 or a downloadable original."),
                 Line("Opus fallback format", opus),
                 Line("Simultaneous downloads", Number(AppSettings.Concurrency, 1, 6, 1, v => AppSettings.Concurrency = (int)v)),
@@ -51,7 +51,7 @@ sealed class SettingsScreen : Screen
 
     public override string Title => "Settings";
 
-    static TextBlock Clip(TextBlock t) { t.MaxWidth = 220; return t; }
+    static TextBlock Short(TextBlock t) { t.MaxWidth = 220; return t; }
 
     static FrameworkElement Section(string title, string? footer, params FrameworkElement[] lines)
     {
