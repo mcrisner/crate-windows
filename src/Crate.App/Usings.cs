@@ -1,0 +1,14 @@
+global using Crate.Core;
+global using Microsoft.UI;
+global using Microsoft.UI.Dispatching;
+global using Microsoft.UI.Xaml;
+global using Microsoft.UI.Xaml.Automation;
+global using Microsoft.UI.Xaml.Controls;
+global using Microsoft.UI.Xaml.Input;
+global using Microsoft.UI.Xaml.Media;
+global using Windows.System;
+global using Path = System.IO.Path;
+global using FontWeights = Microsoft.UI.Text.FontWeights;
+global using DispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue;
+global using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
+global using Scripts = Crate.Core.Scripts;
