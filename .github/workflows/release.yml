@@ -84,6 +84,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item $env:CRATE_ENGINES_DIR publish/engines -Recurse
           if (-not (Test-Path publish/Crate.exe)) { throw 'Crate.exe missing' }
+          if ((Test-Path publish/onnxruntime.dll) -or (Test-Path publish/DirectML.dll)) { throw 'The machine-learning runtime should be left out' }
 
       - name: Sizes
         run: |

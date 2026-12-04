@@ -28,15 +28,20 @@
     <UpdateUrl></UpdateUrl>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The parts of the Windows App SDK Crate uses. The full package also brings the AI and
-         ML runtimes (onnxruntime, DirectML: about 40 MB) and Widgets. -->
-    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="1.8.260803003" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="1.8.25122902" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="1.8.260921001" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
     <PackageReference Include="Velopack" Version="1.2.161" />
     <ProjectReference Include="..\Crate.Core\Crate.Core.csproj" />
     <Content Include="Assets\Crate.ico" CopyToOutputDirectory="PreserveNewest" />
     <AssemblyMetadata Include="UpdateUrl" Value="$(UpdateUrl)" />
   </ItemGroup>
+  <!-- The Windows App SDK ships its machine-learning runtime with every self-contained app
+       (onnxruntime and DirectML, about 40 MB). Crate never uses Windows AI, so they stay out. -->
+  <Target Name="DropMachineLearningRuntime" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <_CrateDrop Include="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'onnxruntime.dll' Or '%(Filename)%(Extension)' == 'DirectML.dll'" />
+      <ResolvedFileToPublish Remove="@(_CrateDrop)" />
+    </ItemGroup>
+    <Message Importance="high" Text="Left out: @(_CrateDrop->'%(Filename)%(Extension)')" />
+  </Target>
 </Project>
