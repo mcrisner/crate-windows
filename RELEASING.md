@@ -22,7 +22,7 @@ Everything in a public repository, including this code, can be read by anyone. T
     git tag -a v0.1.0 -m "What changed, for the release notes"
     git push --tags
 
-Pick a new, higher number each time. In about 20 minutes the release appears under **Releases** with `CrateForWindows-win-Setup.exe`. Send friends that file or the link to the release. Installed copies find the update on their next launch.
+Pick a new, higher number each time. When the run goes green the release appears under **Releases** with `CrateForWindows-win-Setup.exe`. Send friends that file or the link to the release. Installed copies find the update on their next launch.
 
 If the run fails, nothing is published. Fix it, commit, push, and tag the next number.
 
