@@ -19,7 +19,7 @@ Without cookies, most Spotify and Apple Music tracks come out at 128 kbps. With 
 1. In your browser, sign in to <https://music.youtube.com>.
 2. Use a cookies.txt export browser extension to save the cookies for that site as a `.txt` file in Netscape format.
 3. In Crate, open **Settings**, and next to **YouTube Music cookies** click **Choose…** and select the file.
-
+ 
 Anyone with that file can use your account, so keep it private. Export it again if quality drops back to 128 kbps.
 
 ## rekordbox
