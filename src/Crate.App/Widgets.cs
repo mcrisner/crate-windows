@@ -118,7 +118,13 @@ static class W
         b.Help(help);
         return b;
     }
-    public static Button Labeled(string glyph, string text, Action click, bool accent = false, string? help = null) => Button(Row(6, Icon(glyph), Text(text)), click, accent, help: help).Name(text);
+    /// Icon and text, with the same space on both sides of the icon.
+    public static Button Labeled(string glyph, string text, Action click, bool accent = false, string? help = null)
+    {
+        var b = Button(Row(10, Icon(glyph), Text(text)), click, accent, help: help).Name(text);
+        b.Padding = new Thickness(10, 4, 12, 5);
+        return b;
+    }
 
     /// A bare icon button.
     public static Button IconButton(string glyph, string help, Action click, double size = 14, Brush? color = null)

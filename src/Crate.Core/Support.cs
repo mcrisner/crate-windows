@@ -127,7 +127,8 @@ public static class AppSettings
     public static string LibraryFolder { get => Get("libraryFolder") ?? Paths.DefaultLibrary; set => Set("libraryFolder", value); }
     public static string? CookiesFile { get { var s = Get("cookiesFile"); return string.IsNullOrEmpty(s) ? null : s; } set => Set("cookiesFile", value); }
     public static string? ExistingCookies => CookiesFile is { } c && File.Exists(c) ? c : null;
-    public static int Concurrency { get => (int)Num("concurrency", 3); set => Num("concurrency", Math.Clamp(value, 1, 8), true); }
+    /// Fixed: no longer a setting. A value saved by an older version is ignored.
+    public static int Concurrency => 3;
     /// Opus-only sources become AIFF: rekordbox plays it, and decoding to
     /// uncompressed audio adds no second round of lossy compression.
     public static OpusFallback OpusFallback => OpusFallback.aiff;
@@ -135,7 +136,8 @@ public static class AppSettings
     /// Check the artist's SoundCloud for a better-sounding upload before using spotDL's YouTube Music match.
     public static bool PreferBestQuality { get => Get("preferBestQuality") != "false"; set => Set("preferBestQuality", value ? "true" : "false"); }
     /// Seconds between files in an Upgrades scan.
-    public static double ScanPause { get => Num("scanPause", 1); set => Num("scanPause", Math.Clamp(value, 0.5, 10), true); }
+    /// Seconds between Upgrades lookups. Fixed: no longer a setting.
+    public static double ScanPause => 1;
     /// Seconds within which two same-name tracks count as the same recording.
     public static double DurationTolerance { get => Math.Max(1, Num("durationTolerance", 10)); set => Num("durationTolerance", Math.Max(1, value), true); }
 }

@@ -286,6 +286,11 @@ sealed class QueueRow : Grid
     readonly StackPanel text = W.Col(2), pills = W.Row(6);
     string? artURL = "-", textSig, pillSig, stageSig;
     ProgressBar? bar;
+    // Engines report little until audio actually flows, so the bar creeps up on its own at first
+    // (about a fifth in half a minute, never past 30%) and real progress takes over once it's ahead.
+    DispatcherQueueTimer? creep;
+    DateTime barStart;
+    double shown;
 
     internal static string Sig(QueueItem i) => $"{i.Stage}|{i.Progress:0.000}|{i.Message}|{i.Title}|{i.Subtitle}|{i.ArtworkURL}|{i.Paused}|{i.KeptDespiteCheck}|{i.Probe?.Badge}|{i.Flags.Count}|{i.Decision?.GetType().Name}";
 
@@ -334,11 +339,35 @@ sealed class QueueRow : Grid
             {
                 var b = W.Bar(i.Progress ?? 0, 1, width: 110);
                 bar = (ProgressBar)b.Children[0];
+                barStart = DateTime.UtcNow;
+                shown = 0;
                 stage.Child = W.Col(3, Label(i), b);
             }
             else stage.Child = Label(i);
         }
-        if (bar != null) bar.Value = i.Progress ?? 0;
+        ShowProgress();
+    }
+
+    void ShowProgress()
+    {
+        if (bar == null) { creep?.Stop(); return; }
+        double v = item.Progress ?? 0;
+        if (item.Stage == Stage.downloading && !item.Paused)
+        {
+            v = Math.Max(v, 0.3 * (1 - Math.Exp(-(DateTime.UtcNow - barStart).TotalSeconds / 25)));
+            if (creep == null)
+            {
+                creep = DispatcherQueue.CreateTimer();
+                creep.Interval = TimeSpan.FromMilliseconds(250);
+                creep.Tick += (_, _) => ShowProgress();
+                Unloaded += (_, _) => creep?.Stop();
+                Loaded += (_, _) => ShowProgress();
+            }
+            if (!creep.IsRunning) creep.Start();
+        }
+        else creep?.Stop();
+        shown = Math.Max(shown, v);
+        bar.Value = shown;
     }
 
     static StackPanel Label(QueueItem i)

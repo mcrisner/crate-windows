@@ -1,3 +1,5 @@
+using System.Globalization;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Windows.Storage.Pickers;
 
 namespace CrateUI;
@@ -16,12 +18,10 @@ sealed class SettingsScreen : Screen
         var form = W.Col(20,
             Section("Library",
                 Line("Library folder", W.Row(8, Short(library), W.Button("Choose…", ChooseLibrary))),
-                Line("Duplicate length tolerance", Number(AppSettings.DurationTolerance, 1, double.MaxValue, 1, v => AppSettings.DurationTolerance = v, "seconds"))),
+                Line("Duplicate length tolerance", Number(AppSettings.DurationTolerance, 1, 1, v => AppSettings.DurationTolerance = v, "seconds"))),
             Section("Downloads",
                 Line(W.Row(4, W.Text("YouTube Music cookies"), CookieHelp()), W.Row(8, Short(cookies), clearCookies, W.Button("Choose…", ChooseCookies))),
-                Line("Look for higher-quality sources", best, "Before using YouTube Music (AAC 128, or 256 with cookies), check the artist's own SoundCloud upload for AAC 160 or a downloadable original."),
-                Line("Simultaneous downloads", Number(AppSettings.Concurrency, 1, 6, 1, v => AppSettings.Concurrency = (int)v)),
-                Line("Pause between Upgrades scans", Number(AppSettings.ScanPause, 0.5, 10, 0.5, v => AppSettings.ScanPause = v, "seconds"))),
+                Line("Look for higher-quality sources", best, "Before using YouTube Music (AAC 128, or 256 with cookies), check the artist's own SoundCloud upload for AAC 160 or a downloadable original.")),
             Section("Updates", Line("Version", W.Text(App.Window.Updates.Version, 13, Theme.Secondary, digits: true, select: true)), Line(status, check)));
         form.MaxWidth = 600;
         form.Margin = new Thickness(16, 8, 16, 24);
@@ -67,12 +67,39 @@ sealed class SettingsScreen : Screen
         return W.Grid_("*,auto", colGap: 16, kids: [text, control.At(1)]).With(g => g.VerticalAlignment = VerticalAlignment.Center);
     }
 
-    static FrameworkElement Number(double value, double min, double max, double step, Action<double> set, string? unit = null)
+    /// A whole-number box with its own up and down arrows beside it. The arrows step from what
+    /// the box shows; typing works too and is kept when the box loses focus.
+    static FrameworkElement Number(double value, double min, double step, Action<double> set, string? unit = null)
     {
-        var n = new NumberBox { Value = value, Minimum = min, Maximum = max, SmallChange = step, LargeChange = step, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, Width = 84, FontSize = 13 };
-        n.ValueChanged += (_, e) => { if (double.IsNaN(e.NewValue)) n.Value = e.OldValue; else set(e.NewValue); };
+        var box = new TextBox { Width = 56, MinWidth = 0, FontSize = 13, TextAlignment = TextAlignment.Right, InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.Number) } } };
+        double current = Math.Max(min, value);
+        void Show() => box.Text = current.ToString("0.##", CultureInfo.CurrentCulture);
+        void Use(double v) { current = Math.Max(min, Math.Round(v / step) * step); Show(); set(current); }
+        double Typed() => double.TryParse(box.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var v) && double.IsFinite(v) ? v : current;
+        box.LostFocus += (_, _) => Use(Typed());
+        box.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Enter) { Use(Typed()); e.Handled = true; }
+            else if (e.Key == Windows.System.VirtualKey.Up) { Use(Typed() + step); e.Handled = true; }
+            else if (e.Key == Windows.System.VirtualKey.Down) { Use(Typed() - step); e.Handled = true; }
+        };
+        Show();
+        RepeatButton Arrow(string glyph, string tip, double by)
+        {
+            var b = new RepeatButton
+            {
+                Content = new FontIcon { Glyph = glyph, FontSize = 8 }, Width = 22, Height = 15, Padding = new Thickness(0), MinWidth = 0, MinHeight = 0,
+                Delay = 400, Interval = 80, CornerRadius = new CornerRadius(3),
+            };
+            ToolTipService.SetToolTip(b, tip);
+            AutomationProperties.SetName(b, tip);
+            b.Click += (_, _) => Use(Typed() + by);
+            return b;
+        }
+        var arrows = W.Col(2, Arrow("\ue96d", "Increase", step), Arrow("\ue96e", "Decrease", -step));
+        arrows.VerticalAlignment = VerticalAlignment.Center;
         // The same right edge with or without a unit.
-        return W.Grid_("auto,64", colGap: 8, kids: [n, W.Text(unit ?? "", 13, Theme.Secondary).At(1)]);
+        return W.Grid_("auto,auto,64", colGap: 6, kids: [box, arrows.At(1), W.Text(unit ?? "", 13, Theme.Secondary).At(2).With(t => t.VerticalAlignment = VerticalAlignment.Center)]);
     }
 
     void Cookies()

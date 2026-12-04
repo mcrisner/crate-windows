@@ -100,10 +100,11 @@ public sealed class MainWindow : Window
 
     UIElement Footer()
     {
-        // Icon and name on the same columns as the page items and Settings.
+        // Icon and name on the same columns as the page items and Settings: WinUI puts their
+        // 16 px icon at 4 (item margin) + 16 (icon box margin) and their text 16 px after it.
         var b = new Button
         {
-            Content = W.Grid_("20,*", colGap: 20, kids: [W.Icon(G.Folder, 16, Theme.Secondary).With(i => { i.VerticalAlignment = VerticalAlignment.Top; i.Margin = new Thickness(0, 1, 0, 0); }), W.Col(1, folderName, folderStatus).At(1)]),
+            Content = W.Grid_("16,*", colGap: 16, kids: [W.Icon(G.Folder, 16, Theme.Secondary).With(i => { i.VerticalAlignment = VerticalAlignment.Top; i.Margin = new Thickness(0, 1, 0, 0); }), W.Col(1, folderName, folderStatus).At(1)]),
             Background = Theme.Clear, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
             Padding = new Thickness(16, 6, 12, 4), Margin = new Thickness(4, 0, 4, 0), CornerRadius = new CornerRadius(4),
         };
