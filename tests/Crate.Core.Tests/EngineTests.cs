@@ -98,7 +98,7 @@ public class EngineTests : TempTest
     {
         Directory.CreateDirectory(P("src"));
         var s = P("src", "o.opus");
-        await ProcessRunner.RunChecked(Paths.Tool("ffmpeg")!, ["-v", "error", "-f", "lavfi", "-i", "sine=d=3", "-c:a", "libopus", s]);
+        await ProcessRunner.RunChecked(Paths.Tool("ffmpeg")!, ["-v", "error", "-f", "lavfi", "-i", "sine=d=3", "-c:a", "opus", "-strict", "-2", s]);
         var p = await Audio.Probe(await Audio.FromOpus(s, OpusFallback.aiff, null, _ => { }));
         Assert.Equal(("pcm_s16be", true), (p.Codec, p.IsLossless));
     }

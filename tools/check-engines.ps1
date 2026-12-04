@@ -31,7 +31,7 @@ Run $ff -v error -y -i "$t/a.webm" -vn '-c:a' aac "$t/e.m4a" | Out-Null;        
 Run $ff -v error -y -f lavfi -i 'testsrc=size=600x600:duration=1' '-frames:v' 1 "$t/art.png" | Out-Null
 Run $ff -v error -y -i "$t/art.png" "$t/art.jpg" | Out-Null
 foreach ($src in 'art.png', 'art.jpg') {
-    $j = (Run $fp -v error -select_streams v:0 -show_entries stream=width,height -of json "$t/$src") -join "`n"
+    $j = (Run $fp -v error -select_streams v:0 -show_entries 'stream=width,height' -of json "$t/$src") -join "`n"
     if (($j | ConvertFrom-Json).streams[0].width -ne 600) { throw "ffprobe read $src wrong: $j" }
     Run $ff -nostdin -loglevel error -y -i "$t/$src" '-frames:v' 1 -vf 'scale=1000:1000:flags=lanczos' -pix_fmt yuvj420p '-q:v' 2 "$t/cover.jpg" | Out-Null
 }
