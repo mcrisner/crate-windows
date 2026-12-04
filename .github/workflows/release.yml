@@ -69,11 +69,12 @@ jobs:
           ./tools/fetch-engines.ps1 -Out "$env:RUNNER_TEMP/engines" -FFmpeg "$env:RUNNER_TEMP/ffmpeg"
           "CRATE_ENGINES_DIR=$env:RUNNER_TEMP\engines" >> $env:GITHUB_ENV
 
-      - name: Engine checks
-        run: ./tools/check-engines.ps1 -Engines $env:CRATE_ENGINES_DIR
-
       - name: Tests
         run: dotnet test tests/Crate.Core.Tests -c Release --logger "console;verbosity=normal"
+
+      - name: Engine checks
+        if: success() || failure()
+        run: ./tools/check-engines.ps1 -Engines $env:CRATE_ENGINES_DIR
 
       # Also after failed tests, so one run shows every error. Package still needs all steps to pass.
       - name: Publish

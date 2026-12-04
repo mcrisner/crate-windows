@@ -31,8 +31,8 @@ Run $ff -v error -y -i "$t/a.webm" -vn '-c:a' aac "$t/e.m4a" | Out-Null;        
 Run $ff -v error -y -f lavfi -i 'testsrc=size=600x600:duration=1' '-frames:v' 1 "$t/art.png" | Out-Null
 Run $ff -v error -y -i "$t/art.png" "$t/art.jpg" | Out-Null
 foreach ($src in 'art.png', 'art.jpg') {
-    $wh = (Run $fp -v error -select_streams v:0 -show_entries stream=width,height -of json "$t/$src") | ConvertFrom-Json
-    if ($wh.streams[0].width -ne 600) { throw "ffprobe read $src wrong" }
+    $j = (Run $fp -v error -select_streams v:0 -show_entries stream=width,height -of json "$t/$src") -join "`n"
+    if (($j | ConvertFrom-Json).streams[0].width -ne 600) { throw "ffprobe read $src wrong: $j" }
     Run $ff -nostdin -loglevel error -y -i "$t/$src" '-frames:v' 1 -vf 'scale=1000:1000:flags=lanczos' -pix_fmt yuvj420p '-q:v' 2 "$t/cover.jpg" | Out-Null
 }
 Run $ff -v error -y -i "$t/a.m4a" -i "$t/cover.jpg" -map 0 -map 1 -c copy '-disposition:v' attached_pic "$t/f.m4a" | Out-Null
@@ -50,7 +50,7 @@ $o = & $fp -v error 'https://raw.githubusercontent.com/mcrisner/crate-windows/ma
 if ($o -notmatch 'Invalid data') { throw "ffprobe could not fetch over HTTPS:`n$o" }
 "ok  streaming protocols and demuxers, HTTPS works"
 # Fingerprints.
-$fpc = Run "$bin/fpcalc.exe" -json "$t/a.flac"
+$fpc = (Run "$bin/fpcalc.exe" -json "$t/a.flac") -join "`n"
 if (($fpc | ConvertFrom-Json).fingerprint.Length -lt 20) { throw 'fpcalc gave no fingerprint' }
 "ok  fpcalc"
 # yt-dlp and spotDL find and accept this ffmpeg.
