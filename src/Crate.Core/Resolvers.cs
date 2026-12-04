@@ -202,14 +202,27 @@ public static class SoundCloudResolver
     /// `yt-dlp -J` (metadata only). scdl has no metadata-only mode.
     public static async Task<List<TrackMetadata>> Resolve(DetectedLink link, ProcessHandle? handle, Action<string> log)
     {
+        if (link.Kind == LinkKind.set) return await Set(link.Url, log).ConfigureAwait(false);
         var r = await ProcessRunner.Run(Paths.Python, Engines.YtDlp("-J", "--no-warnings", "--no-progress", "--flat-playlist", link.Url), handle: handle,
             onLine: (l, err) => { if (err) log(l); }).ConfigureAwait(false);
         if (!r.Succeeded && RateLimit.Error(r.Stderr) is { } rl) throw rl;
         if (!r.Succeeded || Json.Obj(r.Stdout) is not { } j) throw ResolveError.Engine("Could not read SoundCloud metadata.\n" + Text.Tail(r.Stderr, 4));
-        // Same limit as the Mac app: sets are downloaded from Search.
-        if (j.Str("_type") == "playlist") throw ResolveError.NotFound("SoundCloud sets are coming in Phase 2.");
+        // A short link that leads to a set.
+        if (j.Str("_type") == "playlist") return await Set(j.Str("webpage_url") ?? link.Url, log).ConfigureAwait(false);
         return [Map(j, link.Canonical)];
     }
+
+    /// Every track of a set, read the way Search reads them.
+    static async Task<List<TrackMetadata>> Set(string url, Action<string> log)
+    {
+        var (tracks, total) = await SoundCloudSearch.SetAt(url).ConfigureAwait(false);
+        if (tracks.Count == 0) throw ResolveError.NotFound("This SoundCloud set has no tracks Crate can read. They may be private or removed.");
+        if (MissingNote(total, tracks.Count) is { } n) log(n);
+        return tracks;
+    }
+
+    internal static string? MissingNote(int total, int read) =>
+        total > read ? $"Warning: SoundCloud lists {total} tracks; {total - read} couldn't be read (private or removed)." : null;
 
     internal static TrackMetadata Map(JsonObject j, string fallback)
     {
@@ -382,6 +395,27 @@ public static class SoundCloudSearch
     public static async Task<List<TrackMetadata>> Tracks(CollectionRef c) =>
         (await Call(default, c.Kind == CollectionKind.soundcloudUser ? "user" : "set", c.Id).ConfigureAwait(false)).Objs("tracks").Select(Track).OfType<TrackMetadata>()
             .Select(m => { m.ListName = c.Title; return m; }).ToList();
+
+    /// A pasted set: its tracks in order, and how many SoundCloud says it has.
+    public static async Task<(List<TrackMetadata> Tracks, int Total)> SetAt(string url)
+    {
+        JsonObject j;
+        try { j = await SearchHelper.SoundCloud.Call(["seturl", url], default).ConfigureAwait(false); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception e)
+        {
+            if (RateLimit.From(e) is { } rl) throw rl;
+            throw ResolveError.Engine($"Couldn't read this SoundCloud set. {e.Message}");
+        }
+        return ReadSet(j);
+    }
+
+    internal static (List<TrackMetadata> Tracks, int Total) ReadSet(JsonObject j)
+    {
+        var title = j.Str("title") ?? "SoundCloud set";
+        var t = j.Objs("tracks").Select(Track).OfType<TrackMetadata>().Select(m => { m.ListName = title; return m; }).ToList();
+        return (t, Math.Max(j.Int("total") ?? t.Count, t.Count));
+    }
 
     static async Task<JsonObject> Call(CancellationToken ct, params string[] args)
     {

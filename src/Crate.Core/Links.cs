@@ -72,7 +72,8 @@ public static class LinkDetector
         if (host.EndsWith("soundcloud.com", StringComparison.Ordinal) && host != "api.soundcloud.com")
         {
             if (c.Length < 2 || c[0] is "discover" or "stream" or "you" or "search" or "charts" or "upload" or "settings" or "messages") return null;
-            if (c.Length >= 3 && c[1] == "sets") return new($"https://soundcloud.com/{c[0]}/sets/{c[2]}", SourceKind.soundcloud, LinkKind.set, null);
+            // Private sets need their share token.
+            if (c.Length >= 3 && c[1] == "sets") return new($"https://soundcloud.com/{c[0]}/sets/{c[2]}" + (c.Length >= 4 && c[3].StartsWith("s-", StringComparison.Ordinal) ? "/" + c[3] : ""), SourceKind.soundcloud, LinkKind.set, null);
             if (c[1] is "tracks" or "albums" or "sets" or "reposts" or "likes" or "followers" or "following" or "popular-tracks" or "comments") return null;
             var path = $"https://soundcloud.com/{c[0]}/{c[1]}";
             // Keep private-share secret tokens (soundcloud.com/user/track/s-XXXX).
