@@ -335,7 +335,7 @@ public class UpgradeScannerTests : TempTest
     {
         var rows = string.Join(',', new[] { "found", "replacing", "replaced", "failed", "ignored" }.Select(s =>
             $$"""{"path":"/{{s}}","title":"t","artist":"a","current":"MP3 128","currentScore":128,"pick":{"url":"u","format":"f","label":"l","score":160},"status":"{{s}}"}"""));
-        File.WriteAllText(P("u.json"), $$"""{"candidates":[{{rows}}],"checked":{"/x":5}}""");
+        File.WriteAllText(P("u.json"), $$$"""{"candidates":[{{{rows}}}],"checked":{"/x":5}}""");
         var s = Make();
         Assert.True(s.Memory.IsScanned("/x", 5)); Assert.False(s.CanResume);
         s.Clear();
