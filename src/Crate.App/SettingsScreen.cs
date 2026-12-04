@@ -16,7 +16,7 @@ sealed class SettingsScreen : Screen
         var form = W.Col(20,
             Section("Library",
                 Line("Library folder", W.Row(8, Short(library), W.Button("Choose…", ChooseLibrary))),
-                Line("Duplicate length tolerance", Number(AppSettings.DurationTolerance, 0.5, double.MaxValue, 0.5, v => AppSettings.DurationTolerance = v, "seconds"))),
+                Line("Duplicate length tolerance", Number(AppSettings.DurationTolerance, 1, double.MaxValue, 1, v => AppSettings.DurationTolerance = v, "seconds"))),
             Section("Downloads",
                 Line(W.Row(4, W.Text("YouTube Music cookies"), CookieHelp()), W.Row(8, Short(cookies), clearCookies, W.Button("Choose…", ChooseCookies))),
                 Line("Look for higher-quality sources", best, "Before using YouTube Music (AAC 128, or 256 with cookies), check the artist's own SoundCloud upload for AAC 160 or a downloadable original."),

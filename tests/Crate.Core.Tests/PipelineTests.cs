@@ -91,8 +91,10 @@ public class QueueTests : TempTest
     {
         AppSettings.DurationTolerance = 45;
         Assert.Equal(45, AppSettings.DurationTolerance);
-        AppSettings.DurationTolerance = 0.1;
-        Assert.Equal(0.5, AppSettings.DurationTolerance);
+        AppSettings.DurationTolerance = 0.5;
+        Assert.Equal(1, AppSettings.DurationTolerance);
+        AppSettings.Set("durationTolerance", "0.2");
+        Assert.Equal(1, AppSettings.DurationTolerance);
     }
     [Fact] public void IndexedCountWording() => Assert.Equal(("1 track indexed", "2 tracks indexed"), (Text.Tracks(1), Text.Tracks(2)));
     [Fact] public void ClearKeepsBatchMembersAndOrder()
