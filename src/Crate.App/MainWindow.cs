@@ -43,7 +43,7 @@ public sealed class MainWindow : Window
         var menu = new MenuBar { Height = 32, VerticalAlignment = VerticalAlignment.Center };
         menu.Items.Add(file);
         titleBar.Children.Add(W.Text("Crate", 12).Pad(8, 0, 0, 0));
-        var icon = new Image { Width = 16, Height = 16, Margin = new Thickness(14, 0, 0, 0), Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Crate.ico"))) };
+        var icon = new Image { Width = 16, Height = 16, Margin = new Thickness(14, 0, 0, 0), Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/Crate.ico")) };
         root.Children.Add(W.Grid_("auto,auto,*", kids: [icon, menu.At(1), titleBar.At(2)]));
         SetTitleBar(titleBar);
         root.Children.Add(updateBar.At(0, 1));
