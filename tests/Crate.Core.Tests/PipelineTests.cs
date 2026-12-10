@@ -17,16 +17,17 @@ public class RateLimitTests : TempTest
     [Fact] public void BackoffSlowsAndRecovers()
     {
         var b = new Backoff();
-        Assert.Equal(3, b.Allowed(3));
-        Assert.Equal(30, b.Hit(null, 3));
-        Assert.Equal(1, b.Allowed(3));
-        Assert.Equal(600, b.Hit(600, 3));
-        for (int i = 0; i < 20; i++) b.Hit(null, 3);
-        Assert.Equal(900, b.Hit(null, 3));
-        Assert.Equal(1, b.Allowed(3));
-        for (int i = 0; i < 5; i++) b.Ok(3);
-        Assert.Equal(2, b.Allowed(3));
-        for (int i = 0; i < 200; i++) b.Ok(3);
+        Assert.Equal(6, b.Allowed(6));
+        Assert.Equal(30, b.Hit(null, 6));
+        Assert.Equal(5, b.Allowed(6));
+        Assert.Equal(600, b.Hit(600, 6));
+        Assert.Equal(4, b.Allowed(6));
+        for (int i = 0; i < 20; i++) b.Hit(null, 6);
+        Assert.Equal(900, b.Hit(null, 6));
+        Assert.Equal(1, b.Allowed(6));
+        for (int i = 0; i < 5; i++) b.Ok(6);
+        Assert.Equal(2, b.Allowed(6));
+        for (int i = 0; i < 200; i++) b.Ok(6);
         Assert.Equal(0, b.Hits);
         Assert.Null(b.Limit);
     }
@@ -64,7 +65,7 @@ public class RateLimitTests : TempTest
     }
     [Fact] public void DefaultsMatchTheMac()
     {
-        Assert.Equal((3, 1.0, 10.0), (AppSettings.Concurrency, AppSettings.ScanPause, AppSettings.DurationTolerance));
+        Assert.Equal((6, 0.5, 10.0), (AppSettings.Concurrency, AppSettings.ScanPause, AppSettings.DurationTolerance));
         Assert.EndsWith(Path.Combine("Music", "library"), Paths.DefaultLibrary);
     }
 }

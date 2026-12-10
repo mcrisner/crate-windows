@@ -139,8 +139,9 @@ public static class AppSettings
     }
     public static string? CookiesFile { get { var s = Get("cookiesFile"); return string.IsNullOrEmpty(s) ? null : s; } set => Set("cookiesFile", value); }
     public static string? ExistingCookies => CookiesFile is { } c && File.Exists(c) ? c : null;
-    /// Fixed: no longer a setting. A value saved by an older version is ignored.
-    public static int Concurrency => 3;
+    /// Downloads at once. Fixed: no longer a setting. 12 searches at once drew no
+    /// throttling from SoundCloud or YouTube, so 6 leaves room; each rate limit drops one.
+    public static int Concurrency => 6;
     /// Opus-only sources become AIFF: rekordbox plays it, and decoding to
     /// uncompressed audio adds no second round of lossy compression.
     public static OpusFallback OpusFallback => OpusFallback.aiff;
@@ -148,7 +149,7 @@ public static class AppSettings
     /// Check the artist's SoundCloud for a better-sounding upload before using spotDL's YouTube Music match.
     public static bool PreferBestQuality { get => Get("preferBestQuality") != "false"; set => Set("preferBestQuality", value ? "true" : "false"); }
     /// Seconds between Upgrades lookups. Fixed: no longer a setting.
-    public static double ScanPause => 1;
+    public static double ScanPause => 0.5;
     /// Seconds within which two same-name tracks count as the same recording.
     public static double DurationTolerance { get => Math.Max(1, Num("durationTolerance", 10)); set => Num("durationTolerance", Math.Max(1, value), true); }
 }

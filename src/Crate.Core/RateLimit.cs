@@ -34,12 +34,12 @@ public sealed class Backoff
     int good;
 
     /// Seconds to wait: what the service asked for, or 30 s doubling to 15 min.
-    /// Downloads at once are halved.
+    /// One fewer download at once each time, down to one.
     public double Hit(int? retryAfter, int limit)
     {
         Hits++;
         good = 0;
-        Limit = Math.Max(1, (Limit ?? limit) / 2);
+        Limit = Math.Max(1, (Limit ?? limit) - 1);
         return Math.Max(Math.Min(900, 30 * Math.Pow(2, Math.Min(Hits, 6) - 1)), retryAfter ?? 0);
     }
 

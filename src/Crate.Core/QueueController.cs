@@ -553,8 +553,8 @@ public sealed class QueueController : Observed
 
             // 6. Verify before anything reaches the library.
             item.Stage = Stage.verifying;
-            bool chosen = item.OverrideURL != null;
-            if (Verify(meta, probe, tags, comment, item.Flags, chosen) is { } blocking)
+            bool picked = item.OverrideURL != null;
+            if (Verify(meta, probe, tags, comment, item.Flags, picked) is { } blocking)
             {
                 item.Decision = new PendingDecision.Verification(blocking, file);
                 item.Stage = Stage.needsDecision;
@@ -562,7 +562,7 @@ public sealed class QueueController : Observed
                 item.Append($"Held in staging: {blocking}");
                 return;
             }
-            if (chosen && item.Flags.Any(f => f.StartsWith("Length off", StringComparison.Ordinal))) { item.KeptDespiteCheck = true; item.Append("You picked this source, so it's kept despite its length"); }
+            if (picked && item.Flags.Any(f => f.StartsWith("Length off", StringComparison.Ordinal))) { item.KeptDespiteCheck = true; item.Append("You picked this source, so it's kept despite its length"); }
             // 7. Same audio already in the library under other metadata?
             if (!item.SkipDedupe && Paths.Tool("fpcalc") != null)
             {
