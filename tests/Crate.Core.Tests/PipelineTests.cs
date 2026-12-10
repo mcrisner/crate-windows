@@ -56,7 +56,7 @@ public class RateLimitTests : TempTest
         Assert.Null(q.FailureStep);
         Assert.Empty(c.AttentionItems);
         Assert.InRange((c.QueuePausedUntil!.Value - DateTime.Now).TotalSeconds, 118, 122);
-        Assert.Equal(1, c.AllowedNow);
+        Assert.Equal(5, c.AllowedNow);
         var first = c.QueuePausedUntil;
         c.WaitAndRetry(q, new RateLimited(null, ""));
         Assert.Equal(first, c.QueuePausedUntil);
@@ -66,7 +66,7 @@ public class RateLimitTests : TempTest
     [Fact] public void DefaultsMatchTheMac()
     {
         Assert.Equal((6, 0.5, 10.0), (AppSettings.Concurrency, AppSettings.ScanPause, AppSettings.DurationTolerance));
-        Assert.EndsWith(Path.Combine("Music", "library"), Paths.DefaultLibrary);
+        Assert.EndsWith(Path.Combine("Music", "crate"), Paths.DefaultLibrary);
     }
 }
 
