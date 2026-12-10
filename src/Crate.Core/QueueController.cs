@@ -22,7 +22,6 @@ public sealed class QueueController : Observed
     public int LibraryCount { get; private set; }
     public string IndexStatus { get; private set; } = "Not indexed yet";
     public bool Ready { get; internal set; }
-    public string? FingerprintStatus { get; private set; }
     /// Set when a service asks Crate to back off.
     public DateTime? QueuePausedUntil { get; private set; }
     public string? QueueNotice { get; private set; }
@@ -243,6 +242,7 @@ public sealed class QueueController : Observed
         item.Flags = [];
         item.KeptDespiteCheck = false;
         item.Decision = null;
+        item.Candidates = null;
         item.Paused = false;
         item.Append("Retrying");
         Pump();
@@ -485,6 +485,7 @@ public sealed class QueueController : Observed
             var dir = FreshStaging(item);
             Action<double> progress = p => Ui.Post(() => { if (item.Stage == Stage.downloading) item.Progress = p; });
             DownloadResult? result = null;
+            Pick? scout = null;
             if (item.OverrideURL is { } chosen)
             {
                 item.Append($"Downloading the chosen source: {chosen}");
@@ -492,15 +493,32 @@ public sealed class QueueController : Observed
             }
             else
             {
-                if (AppSettings.PreferBestQuality && meta.TrustArtists) result = await BetterSource(meta, dir, handle, progress, log);
+                Pick? backup = null;
+                if (AppSettings.PreferBestQuality && meta.TrustArtists) (result, backup, scout) = await BetterSource(meta, dir, handle, progress, log);
                 if (result == null)
                 {
                     dir = FreshStaging(item);
                     result = await Acquire(item, meta, dir, handle, progress, log);
+                    // YouTube Music gave less than the artist's SoundCloud upload (cookies that
+                    // aren't Premium, for one): take the SoundCloud copy instead.
+                    if (backup != null && await Audio.Probe(result.File) is { IsLossless: false } got && (got.Kbps ?? 0) < backup.Score)
+                    {
+                        item.Append($"Quality: YouTube Music gave {got.Badge}; {backup.Label} from the artist's SoundCloud is better, using it");
+                        try
+                        {
+                            var better = await QualityScout.Download(backup, Directory.CreateDirectory(Path.Combine(dir, "better")).FullName, handle, progress, log);
+                            try { File.Delete(result.File); } catch { }
+                            result = better;
+                            scout = backup;
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch (Exception e) when (RateLimit.From(e) is null) { item.Append($"Quality: SoundCloud download failed ({e.Message}); keeping the YouTube Music copy"); }
+                    }
                 }
             }
             item.Progress = null;
             if (result.MatchedURL is { } mu) item.Append($"Audio source: {mu}");
+            item.AudioFrom = scout?.Label ?? DownloadResult.Origin(result.MatchedURL ?? item.OverrideURL, meta.Source);
             handle.Token.ThrowIfCancellationRequested();
 
             // 4. Probe; Opus/Vorbis become AIFF (or M4A) because rekordbox can't play them.
@@ -535,7 +553,8 @@ public sealed class QueueController : Observed
 
             // 6. Verify before anything reaches the library.
             item.Stage = Stage.verifying;
-            if (Verify(meta, probe, tags, comment, item.Flags) is { } blocking)
+            bool chosen = item.OverrideURL != null;
+            if (Verify(meta, probe, tags, comment, item.Flags, chosen) is { } blocking)
             {
                 item.Decision = new PendingDecision.Verification(blocking, file);
                 item.Stage = Stage.needsDecision;
@@ -543,6 +562,7 @@ public sealed class QueueController : Observed
                 item.Append($"Held in staging: {blocking}");
                 return;
             }
+            if (chosen && item.Flags.Any(f => f.StartsWith("Length off", StringComparison.Ordinal))) { item.KeptDespiteCheck = true; item.Append("You picked this source, so it's kept despite its length"); }
             // 7. Same audio already in the library under other metadata?
             if (!item.SkipDedupe && Paths.Tool("fpcalc") != null)
             {
@@ -554,7 +574,7 @@ public sealed class QueueController : Observed
                 {
                     handle.Token.ThrowIfCancellationRequested();
                     item.ExistingFile = hit.File;
-                    item.Append($"Audio fingerprint matches {Path.GetFileName(hit.File.Path)} ({Text.F0(hit.Similarity * 100)}% similar)");
+                    item.Append($"Same audio as {Path.GetFileName(hit.File.Path)} ({Text.F0(hit.Similarity * 100)}% similar)");
                     if (IsClearlyBetter(probe, hit.File))
                     {
                         item.Decision = new PendingDecision.BetterVersion(hit.File, file, probe.Badge);
@@ -564,7 +584,7 @@ public sealed class QueueController : Observed
                         return;
                     }
                     item.Stage = Stage.alreadyInLibrary;
-                    item.Message = "Same audio as a file you have (fingerprint)";
+                    item.Message = "Same audio as a file you have";
                     Downloaders.Forget(meta);
                     CleanupStaging(item);
                     Record(item);
@@ -596,32 +616,52 @@ public sealed class QueueController : Observed
 
     /// The artist's SoundCloud, if it's better. A rate limit there waits
     /// instead of settling for lower quality; any other problem falls back.
-    static async Task<DownloadResult?> BetterSource(TrackMetadata meta, string dir, ProcessHandle handle, Action<double> progress, Action<string> log)
+    /// The artist's SoundCloud upload when it beats what YouTube Music should give. When it
+    /// doesn't, it comes back as a backup, in case YouTube Music gives less than expected.
+    static async Task<(DownloadResult?, Pick?, Pick?)> BetterSource(TrackMetadata meta, string dir, ProcessHandle handle, Action<double> progress, Action<string> log)
     {
-        try
+        // A check that fails for another reason (several downloads searching at once, a
+        // hiccup) gets one more try, so a track never misses an upload a later Upgrades scan would find.
+        for (int attempt = 1; ; attempt++)
         {
-            var pick = await QualityScout.Search(meta, null, 1, true, handle, log);
-            return pick == null ? null : await QualityScout.Download(pick, dir, handle, progress, log);
-        }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception e)
-        {
-            if (RateLimit.From(e) is { } limit) throw limit;
-            return null;
+            try
+            {
+                if (await QualityScout.Best(meta, true, handle, log) is not { } pick) return (null, null, null);
+                int ceiling = QualityScout.YouTubeMusicCeiling;
+                if (pick.Score <= ceiling)
+                {
+                    log($"Quality: SoundCloud upload is {pick.Label}; YouTube Music should give {ceiling} kbps, so trying that first");
+                    return (null, pick, null);
+                }
+                log($"Quality: {pick.Label} from the artist's SoundCloud beats {ceiling} kbps; using it");
+                return (await QualityScout.Download(pick, dir, handle, progress, log), null, pick);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception e)
+            {
+                if (RateLimit.From(e) is { } limit) throw limit;
+                log($"Quality: couldn't check SoundCloud ({Text.Tail(e.Message, 1)}){(attempt == 1 ? "; trying again" : "; using the usual source")}");
+                try { Directory.Delete(dir, true); } catch { }
+                Directory.CreateDirectory(dir);
+                if (attempt == 2) return (null, null, null);
+                await Task.Delay(2000, handle.Token);
+            }
         }
     }
 
-    internal static string? Verify(TrackMetadata meta, AudioProbe probe, TagRecord tags, string comment, List<string> flags)
+    /// A source you picked yourself isn't held for its length: it's kept, flagged.
+    internal static string? Verify(TrackMetadata meta, AudioProbe probe, TagRecord tags, string comment, List<string> flags, bool chosen = false)
     {
         string? blocking = null;
         if (!probe.IsLossless && probe.Kbps is < 120 and var k) flags.Add($"Low bitrate ({k} kbps)");
         if (meta.Duration is > 45 and var full && probe.Duration is > 0 and < 35)
             blocking = $"Looks like a {(int)probe.Duration}-second preview clip (track is {(int)full} s)";
-        else if (meta.Duration is { } expected && Math.Abs(probe.Duration - expected) > 3)
+        // The same tolerance as duplicate matching, from Settings (default 10 s either way).
+        else if (meta.Duration is { } expected && Math.Abs(probe.Duration - expected) > AppSettings.DurationTolerance)
         {
             var diff = probe.Duration - expected;
             flags.Add($"Length off by {(diff >= 0 ? "+" : "")}{Text.F0(diff)} s");
-            blocking = $"Downloaded audio is {Text.F0(probe.Duration)} s; the source says {Text.F0(expected)} s. It may be the wrong match.";
+            if (!chosen) blocking = $"Downloaded audio is {Text.F0(probe.Duration)} s; the source says {Text.F0(expected)} s. It may be the wrong match.";
         }
         if (probe.Duration <= 0) blocking = "File has no playable audio";
         if (tags.Title != meta.TaggedTitle || tags.Artist != meta.DisplayArtist) blocking ??= "Tag read-back does not match (title/artist)";
@@ -686,6 +726,7 @@ public sealed class QueueController : Observed
         {
             Id = item.Id, Date = DateTime.UtcNow, Title = m.TaggedTitle, Artist = m.DisplayArtist, Source = m.Source, SourceURL = m.SourceURL,
             Stage = item.Stage, Quality = item.Probe?.Badge, Path = item.FinalPath ?? item.ExistingFile?.Path,
+            DownloadedFrom = item.Stage == Stage.ready ? item.AudioFrom : null,
         };
         // A track that finished no longer needs attention elsewhere in the list.
         if (item.Stage is Stage.ready or Stage.alreadyInLibrary)
@@ -785,7 +826,7 @@ public sealed class QueueController : Observed
         try
         {
             var todo = await Task.Run(Index.PathsMissingFingerprint);
-            int done = 0, next = -1;
+            int next = -1;
             async Task Worker()
             {
                 int i;
@@ -794,13 +835,9 @@ public sealed class QueueController : Observed
                     uint[] fp = [];
                     try { fp = await Fingerprint.Compute(todo[i]).ConfigureAwait(false); } catch { }
                     Index.SetFingerprint(todo[i], fp);
-                    int d = Interlocked.Increment(ref done);
-                    if (d % 10 == 0 || d == todo.Count) Ui.Post(() => { FingerprintStatus = $"Fingerprinting library: {d}/{todo.Count}"; Raise(); });
                 }
             }
             await Task.WhenAll(Task.Run(Worker), Task.Run(Worker));
-            FingerprintStatus = todo.Count == 0 ? null : $"{Index.FingerprintedCount()} tracks fingerprinted";
-            Raise();
         }
         catch { }
         finally { fingerprinting = false; }
@@ -885,49 +922,79 @@ public sealed class QueueController : Observed
             case FailureKind.network: Fail(item, "Network error after 3 retries. Check your connection, then Retry.", 1); break;
             case FailureKind.rateLimited: WaitAndRetry(item, new RateLimited(RateLimit.RetryAfter(text), text)); break;
             default:
-                if (item.Metadata == null) Fail(item, error.Message, 1); else await FindSources(item);
+                if (item.Metadata == null) { Fail(item, error.Message, 1); break; }
+                item.Stage = Stage.needsAttention;
+                item.Progress = null;
+                item.Message = "Looking for other sources…";
+                await FindSources(item);
                 break;
         }
         SaveAttention();
     }
 
-    /// Steps 3–4: YouTube candidates (closest length first) and song.link
-    /// alternatives. Also runs for items restored without candidates.
+    /// Steps 3–4: YouTube and SoundCloud uploads (the artist's own first, then
+    /// closest length) and song.link alternatives. The track stays where it is
+    /// while this runs, so the screen you're on doesn't change.
     public async Task FindSources(QueueItem item)
     {
-        if (item.Metadata is not { } meta) return;
-        item.Stage = Stage.resolving;
-        item.Message = "Looking for other sources…";
-        item.FailureStep = Math.Max(item.FailureStep ?? 0, 3);
-        var yt = Recovery.SearchCandidates(meta);
-        var alt = Recovery.Odesli(meta, Logger(item));
-        List<Candidate> a = [], b = [];
-        try { b = await yt; } catch { }
-        item.FailureStep = 4;
-        try { a = await alt; } catch { }
-        // Cancelled or removed meanwhile.
-        if (item.Stage != Stage.resolving) return;
-        var list = a.Concat(b).DistinctBy(c => c.Url).Where(c => c.Url != item.OverrideURL).ToList();
-        item.Append($"Step 3–4: {b.Count} YouTube candidates, {a.Count} song.link links");
-        if (list.Count == 0) Fail(item, "No match found anywhere. Paste a link to use instead, or search Bandcamp/Beatport.", 6);
-        else
+        if (item.Metadata is not { } meta || item.SearchingSources) return;
+        item.SearchingSources = true;
+        try
         {
-            item.Decision = new PendingDecision.PickCandidate(list);
-            item.Stage = Stage.needsAttention;
-            item.Message = "No good automatic match. Pick a source, or paste a link.";
-            item.FailureStep = 5;
-            item.Progress = null;
+            if (item.Stage == Stage.needsAttention) item.FailureStep = Math.Max(item.FailureStep ?? 0, 3);
+            var yt = Recovery.SearchCandidates(meta);
+            var sc = Recovery.SoundCloudCandidates(meta);
+            var alt = Recovery.Odesli(meta, Logger(item));
+            List<Candidate> a = [], b = [], c = [];
+            try { b = await yt; } catch { }
+            try { c = await sc; } catch { }
+            try { a = await alt; } catch { }
+            var found = b.Concat(c).Concat(a).DistinctBy(x => x.Url).Where(x => x.Url != item.OverrideURL).ToList();
+            item.Append($"Step 3–4: {b.Count} YouTube, {c.Count} SoundCloud, {a.Count} song.link candidates");
+            item.Candidates = found;
+            if (item.Stage == Stage.needsAttention)
+            {
+                if (found.Count == 0) Fail(item, "No match found anywhere. Paste a link to use instead, or search Bandcamp or Beatport.", 6);
+                else
+                {
+                    item.Decision = new PendingDecision.PickCandidate(found);
+                    item.Message = "No good automatic match. Pick a source, or paste a link.";
+                    item.FailureStep = 5;
+                }
+            }
+            else if (found.Count == 0) item.Append("No other sources found");
         }
+        finally { item.SearchingSources = false; }
         SaveAttention();
-        if (!item.Running) await CheckBatch(item);
+        Raise();
+        if (!item.Running && item.Stage == Stage.needsAttention) await CheckBatch(item);
+    }
+
+    /// Needs attention: you've dealt with it yourself, so it leaves the list.
+    public void Resolve(QueueItem item)
+    {
+        if (item.Running) return;
+        item.Decision = null;
+        item.Candidates = null;
+        item.Stage = Stage.cancelled;
+        item.Message = "Marked resolved";
+        item.Append("You marked this resolved");
+        CleanupStaging(item);
+        if (item.BatchID == null) Hide([item]);
+        SaveAttention();
+        Raise();
+        _ = CheckBatch(item);
     }
 
     /// Download a picked candidate or a pasted URL, keeping the original link's metadata.
     public void UseSource(string url, QueueItem item)
     {
         if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")) { item.Message = "That isn't a link."; return; }
+        // A held download is replaced by the one you picked.
+        if (item.Decision is PendingDecision.Verification or PendingDecision.BetterVersion) CleanupStaging(item);
         item.OverrideURL = u.AbsoluteUri;
         item.Decision = null;
+        item.Candidates = null;
         item.SkipDedupe = true;
         item.Append($"Using {u.AbsoluteUri} with the original metadata");
         Retry(item);
@@ -1034,7 +1101,7 @@ public sealed class QueueController : Observed
                 Metadata = s.Metadata, Stage = Stage.needsAttention, Message = s.Message, FailureStep = s.FailureStep, Log = [.. s.Log, "(restored from last session)"],
             };
             Insert(Items.Count, item);
-            if (s.Candidates is { Count: > 0 } c) item.Decision = new PendingDecision.PickCandidate(c);
+            if (s.Candidates is { Count: > 0 } c) { item.Decision = new PendingDecision.PickCandidate(c); item.Candidates = c; }
             else if (s.FailureStep >= 3 && s.Metadata != null) _ = FindSources(item);
         }
         Raise();

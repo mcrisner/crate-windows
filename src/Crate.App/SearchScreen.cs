@@ -141,20 +141,34 @@ sealed class SearchScreen : Screen
     readonly Grid main = W.Grid_(rows: "auto,*"), results = W.Grid_(rows: "auto,*");
     readonly Border filter = new() { Margin = new Thickness(16, 0, 16, 4) }, message = new(), center = new(), actions = new();
     readonly RowList list = new();
-    string centerSig = "", filterSig = "", messageSig = "";
+    string centerSig = "", filterSig = "", messageSig = "", linkSig = "";
+    /// Links typed or pasted into the search box go to the queue, as on the Queue page.
+    readonly List<StagedLink> links = [];
+    readonly Border linkBox = new() { Margin = new Thickness(16, 8, 16, 8) };
+    string? added;
 
     public SearchScreen()
     {
-        clear = W.IconButton(G.X, "Clear search", () => { model.Reset(); field.Text = ""; Focus_(); }, 12, Theme.Secondary);
+        clear = W.IconButton(G.X, "Clear search", () => { model.Reset(); links.Clear(); field.Text = ""; Focus_(); }, 12, Theme.Secondary);
         field.AcceptsReturn = false;
         field.IsSpellCheckEnabled = false;
-        field.TextChanged += (_, _) => { if (field.Text == model.Term) return; model.Term = field.Text; model.Run(C, false); Refresh(); };
-        field.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; model.Run(C, true); } };
+        field.TextChanged += (_, _) =>
+        {
+            if (field.Text.Length > 0) added = null;
+            if (Links()) return;
+            if (field.Text == model.Term) return;
+            model.Term = field.Text;
+            model.Run(C, false);
+            Refresh();
+        };
+        field.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; if (links.Count > 0) AddLinks(); else model.Run(C, true); } };
         main.Children.Add(W.Panel(W.Grid_("24,*,auto,auto", colGap: 6, kids: [W.Icon(G.Search, 16, Theme.Secondary), field.At(1), spinner.At(2), clear.At(3)]).With(g => g.MinHeight = 32)));
         results.Children.Add(filter);
         results.Children.Add(list.At(0, 1));
         results.Children.Add(message.At(0, 1));
         main.Children.Add(results.At(0, 1));
+        main.Children.Add(linkBox.At(0, 1));
+        linkBox.VerticalAlignment = VerticalAlignment.Top;
         Children.Add(main);
         model.Changed += () => { Refresh(); RaiseHeader(); };
     }
@@ -166,6 +180,71 @@ sealed class SearchScreen : Screen
     void Focus_() => field.Focus(FocusState.Programmatic);
     public override void FocusSearch() { while (path.Count > 0) Pop(); Focus_(); }
     public override void Shown() { if (path.Count == 0) DispatcherQueue.TryEnqueue(Focus_); model.Warm(); }
+
+    /// The box holds links instead of words: look up what each one is. False if it has none.
+    bool Links()
+    {
+        var found = LinkDetector.Detect(field.Text);
+        if (found.Count == 0)
+        {
+            if (links.Count == 0) return false;
+            links.Clear();
+            Refresh();
+            return false;
+        }
+        links.RemoveAll(l => !found.Contains(l.Link));
+        foreach (var l in found.Where(l => links.All(s => s.Link != l)))
+        {
+            var s = new StagedLink(l);
+            links.Add(s);
+            Load(s);
+        }
+        if (model.Term.Length > 0) model.Reset();
+        Refresh();
+        return true;
+    }
+
+    async void Load(StagedLink s)
+    {
+        try { s.Preview = await Task.Run(() => LinkPreviewer.Fetch(s.Link)); } catch (Exception e) { s.Error = e.Message; }
+        s.Loading = false;
+        Refresh();
+    }
+
+    void AddLinks()
+    {
+        if (links.Count == 0 || !C.Ready || links.Any(s => s.Error != null)) return;
+        var previews = new Dictionary<string, LinkPreview>();
+        foreach (var s in links) if (s.Preview is { } p) previews[s.Link.Canonical] = p;
+        int n = C.Add(links.Select(s => s.Link).ToList(), previews);
+        links.Clear();
+        field.Text = "";
+        added = n > 0 ? $"Added {n} {(n == 1 ? "link" : "links")} to the queue." : C.LastNotice ?? "Those links are already in the queue.";
+        Refresh();
+    }
+
+    FrameworkElement LinkPanel()
+    {
+        var col = W.Col(6);
+        foreach (var s in links)
+        {
+            var text = W.Col(1);
+            if (s.Preview is { } p) { text.Children.Add(W.Text(p.Title, 13, medium: true)); text.Children.Add(W.Text(Text.Dots(p.Subtitle, p.Detail), 12, Theme.Secondary)); }
+            else if (s.Error is { } e) { text.Children.Add(W.Text(s.Link.Url, 12)); text.Children.Add(W.Text(e, 12, Theme.Red)); }
+            else { text.Children.Add(W.Text($"{s.Link.Source.Label()} {s.Link.Kind}", 13, medium: true)); text.Children.Add(W.Text("Loading…", 12, Theme.Secondary)); }
+            text.VerticalAlignment = VerticalAlignment.Center;
+            FrameworkElement state = s.Loading ? W.Spinner() : s.Error != null ? W.Icon(G.Warning, 14, Theme.Red) : W.Icon(G.Check, 14, Theme.Green);
+            col.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(10), Padding = new Thickness(8), Background = Theme.Card,
+                Child = W.Grid_("auto,*,auto,auto", colGap: 10, kids: [W.Art(s.Preview?.ArtworkURL, 36), text.At(1), W.Pill(s.Link.Source.Label(), G.Of(s.Link.Source), Theme.Tint(s.Link.Source)).At(2), new Grid { Width = 18, Children = { state } }.At(3)]),
+            });
+        }
+        var add = W.Button(links.Count > 1 ? $"Add {links.Count} to Queue" : "Add to Queue", AddLinks, accent: true);
+        add.IsEnabled = C.Ready && links.All(s => s.Error == null);
+        col.Children.Add(W.Grid_("*,auto", kids: [W.Text("Press Enter to add to the queue", 12, Theme.Secondary).With(t => t.VerticalAlignment = VerticalAlignment.Center), add.At(1)]).Pad(0, 4, 0, 0));
+        return col;
+    }
 
     internal void Push(CollectionRef r)
     {
@@ -187,9 +266,19 @@ sealed class SearchScreen : Screen
     public override void Refresh()
     {
         if (path.Count > 0) { path.Peek().Refresh(); return; }
-        field.PlaceholderText = model.Source == SearchSource.soundcloud ? "Tracks, sets, artists on SoundCloud" : "Songs, artists, albums";
+        field.PlaceholderText = model.Source == SearchSource.soundcloud ? "Tracks, sets, artists, or a link" : "Songs, artists, albums, or a link";
         spinner.Opacity = model.Searching ? 1 : 0;
-        clear.Show(model.Term.Length > 0);
+        clear.Show(model.Term.Length > 0 || field.Text.Length > 0);
+        bool linking = links.Count > 0 || added != null && model.Term.Length == 0;
+        linkBox.Show(linking);
+        results.Show(!linking);
+        var ls = string.Join('|', links.Select(s => $"{s.Id}{s.Loading}{s.Error != null}")) + C.Ready + added;
+        if (linking && ls != linkSig)
+        {
+            linkSig = ls;
+            linkBox.Child = links.Count > 0 ? LinkPanel() : W.Row(6, W.Icon(G.Check, 13, Theme.Green), W.Text(added!, 13));
+        }
+        if (!linking) linkSig = "";
         var sig = $"{model.Picked}|{model.Selected.Count}";
         if (sig != centerSig)
         {

@@ -24,4 +24,4 @@ Anyone with that file can use your account, so keep it private. Export it again 
 
 ## rekordbox
 
-Click **rekordbox** on the Queue page for instructions. Crate only writes an XML file that you import, so it never touches rekordbox's own database.
+Click **rekordbox** on the Queue page for instructions.

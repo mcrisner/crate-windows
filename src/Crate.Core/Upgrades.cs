@@ -96,7 +96,7 @@ public sealed class FileReplacer
             if (probe.Duration < 35 && oldProbe.Duration > 60) throw ResolveError.NotFound($"The download is only a {(int)probe.Duration}-second preview");
             if (matchAudio)
             {
-                if (Math.Abs(probe.Duration - oldProbe.Duration) > 3)
+                if (Math.Abs(probe.Duration - oldProbe.Duration) > AppSettings.DurationTolerance)
                     throw ResolveError.NotFound($"Lengths differ ({Text.F0(probe.Duration)} s vs your {Text.F0(oldProbe.Duration)} s); not the same edit");
                 if (Paths.Tool("fpcalc") == null) throw ResolveError.Engine("fpcalc is missing, so the audio can't be compared");
                 var sim = Fingerprint.Similarity(await Fingerprint.Compute(file).ConfigureAwait(false), await Fingerprint.Compute(old).ConfigureAwait(false));
@@ -347,9 +347,11 @@ public sealed class UpgradeScanner : Observed
                         if (AutoReplace && !handle.IsCancelled) await Replace(c, handle: handle);
                     }
                 }
-                catch (Exception e)
+                catch (Exception)
                 {
-                    if (handle.IsCancelled || e is OperationCanceledException) break;
+                    // Only Stop Scan ends the scan. A timeout or any other failure on one file
+                    // (its own cancellation included) moves on to the next file.
+                    if (handle.IsCancelled) break;
                     Memory.SearchFailed(f.Path);
                 }
                 Scanned++;

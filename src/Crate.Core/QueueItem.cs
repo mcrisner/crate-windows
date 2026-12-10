@@ -82,6 +82,12 @@ public sealed class QueueItem(DetectedLink link) : Observed
     /// Album/playlist this track belongs to, and its position in it.
     public Guid? BatchID { get; internal set; }
     public int? Position { get; internal set; }
+    /// Where the audio was downloaded from: "YouTube Music", "SoundCloud AAC 160"…
+    public string? AudioFrom { get; internal set; }
+    List<Candidate>? candidates; bool searching;
+    /// Other sources found for this track (YouTube, SoundCloud, song.link).
+    public List<Candidate>? Candidates { get => candidates; internal set => Set(ref candidates, value); }
+    public bool SearchingSources { get => searching; internal set => Set(ref searching, value); }
     /// Earlier item in the same batch that is the same track.
     public Guid? SameAs { get; internal set; }
 
@@ -147,8 +153,11 @@ public sealed record HistoryEntry
     public Stage Stage { get; set; }
     public string? Quality { get; set; }
     public string? Path { get; set; }
+    /// Where the audio came from. Empty for entries before 0.1.2.
+    public string? DownloadedFrom { get; set; }
 
-    [JsonIgnore] public string SourceName => Source.Label();
+    /// Where the audio was downloaded from; tracks you already had say so.
+    [JsonIgnore] public string SourceName => DownloadedFrom is { Length: > 0 } d ? d : Stage == Stage.alreadyInLibrary ? "Already had" : Source.Label();
     [JsonIgnore] public string QualityName => Quality ?? "";
     [JsonIgnore] public string ResultName => Stage == Stage.ready ? "Downloaded" : Stage.Label();
 }

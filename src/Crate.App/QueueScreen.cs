@@ -19,7 +19,10 @@ sealed class QueueScreen : Screen
     readonly StackPanel cards = W.Col(6), actions;
     readonly ScrollViewer cardScroll = new() { MaxHeight = 190 };
     readonly TextBlock hint = W.Text("", 12, Theme.Secondary), notice = W.Text("", 12, lines: 2), completed = W.Text("", 12, Theme.Secondary, digits: true);
-    readonly Border noticeBar, panel, inspector = new() { Width = 360, BorderBrush = Theme.Divider, BorderThickness = new Thickness(1, 0, 0, 0) };
+    readonly Border noticeBar, panel;
+    readonly SidePanel inspector;
+    /// Groups folded with their arrow, by key.
+    readonly HashSet<string> folded = [];
     readonly Grid completedRow;
     readonly RowList list = new(true);
     readonly StackPanel empty = W.TopMessage("Nothing queued", G.List, "Paste Spotify, SoundCloud, or Apple Music links above.");
@@ -66,7 +69,7 @@ sealed class QueueScreen : Screen
         Children.Add(main);
 
         inspect = new Inspector(() => { selected = null; list.Select(null); Refresh(); });
-        inspector.Child = inspect;
+        inspector = new SidePanel(inspect);
         Children.Add(inspector.At(1));
         list.Selected += k => { selected = k; Refresh(); };
 
@@ -225,14 +228,22 @@ sealed class QueueScreen : Screen
             var visible = C.VisibleItems(b);
             if (visible.Count == 0) continue;
             var members = C.ItemsIn(b);
+            var key = $"b{b.Id}";
+            bool open = !folded.Contains(key);
             int N(params Stage[] s) => members.Count(m => s.Contains(m.Stage));
-            var bsig = $"{N(Stage.ready)}|{N(Stage.alreadyInLibrary)}|{N(Stage.needsAttention, Stage.needsDecision)}|{members.Count(m => m.Stage.IsActive())}|{N(Stage.cancelled)}|{b.XmlWritten}|{b.PlaylistName}|{b.Notes.Count}";
-            rows.Add(new($"b{b.Id}", bsig, () => BatchHeader(b, members)) { Heading = true, Padding = new Thickness(16, 6, 16, 6) });
-            rows.AddRange(visible.Select(ItemRow));
+            var bsig = $"{N(Stage.ready)}|{N(Stage.alreadyInLibrary)}|{N(Stage.needsAttention, Stage.needsDecision)}|{members.Count(m => m.Stage.IsActive())}|{N(Stage.cancelled)}|{b.XmlWritten}|{b.PlaylistName}|{b.Notes.Count}|{open}";
+            rows.Add(new(key, bsig, () => BatchHeader(b, members, open)) { Heading = true, Click = () => Fold(key), Padding = new Thickness(16, 6, 16, 6) });
+            if (open) rows.AddRange(visible.Select(ItemRow));
         }
         var singles = C.Items.Where(i => i.BatchID == null && i.Stage != Stage.needsAttention).ToList();
-        if (singles.Count > 0 && rows.Count > 0) rows.Add(new("h:Tracks", "", () => W.Heading("Tracks", false)) { Heading = true });
-        rows.AddRange(singles.Select(ItemRow));
+        if (singles.Count > 0 && rows.Count > 0)
+        {
+            bool open = !folded.Contains("h:Tracks");
+            int attention = singles.Count(i => i.Stage == Stage.needsDecision);
+            rows.Add(new("h:Tracks", $"{open}|{attention}|{singles.Count}", () => TracksHeader(singles.Count, attention, open)) { Heading = true, Click = () => Fold("h:Tracks"), Padding = new Thickness(16, 8, 16, 4) });
+            if (open) rows.AddRange(singles.Select(ItemRow));
+        }
+        else rows.AddRange(singles.Select(ItemRow));
         empty.Show(rows.Count == 0);
         list.Show(rows.Count > 0);
         list.Update(rows);
@@ -242,6 +253,19 @@ sealed class QueueScreen : Screen
         inspector.Show(item != null);
         inspect.Update(item);
     }
+
+    void Fold(string key)
+    {
+        if (!folded.Remove(key)) folded.Add(key);
+        Refresh();
+    }
+
+    /// The small arrow that folds a group: down when open, right when folded.
+    static FontIcon Arrow(bool open) => W.Icon(open ? "\ue70d" : "\ue76c", 10, Theme.Secondary);
+
+    static FrameworkElement TracksHeader(int count, int attention, bool open) =>
+        W.Grid_("auto,auto,auto,*", colGap: 8, kids: [Arrow(open), W.Text("Tracks", 13, Theme.Secondary, bold: true).At(1), W.Text($"{count}", 12, Theme.Tertiary, digits: true).At(2),
+            (attention > 0 ? W.Pill($"{attention} need{(attention == 1 ? "s" : "")} attention", null, Theme.Orange) : null)?.With(p => p.HorizontalAlignment = HorizontalAlignment.Left).At(3)]);
 
     static Row ItemRow(QueueItem i) => new(i.Id.ToString(), QueueRow.Sig(i), () => new QueueRow(i)) { Refresh = v => ((QueueRow)v).Update(), Menu = () => Menu(i), Padding = new Thickness(16, 6, 16, 6) };
 
@@ -261,16 +285,16 @@ sealed class QueueScreen : Screen
         return m;
     }
 
-    static FrameworkElement BatchHeader(Batch b, List<QueueItem> members)
+    static FrameworkElement BatchHeader(Batch b, List<QueueItem> members, bool open)
     {
         int done = members.Count(m => m.Stage == Stage.ready), already = members.Count(m => m.Stage == Stage.alreadyInLibrary);
         int attention = members.Count(m => m.Stage is Stage.needsAttention or Stage.needsDecision), working = members.Count(m => m.Stage.IsActive());
         int finished = done + already + attention + members.Count(m => m.Stage == Stage.cancelled);
         var name = W.Text(b.Title, 13, bold: true).Help(b.Title);
-        var top = W.Grid_("auto,auto,*,auto", colGap: 8, kids: [W.Icon(b.Link.Kind == LinkKind.album ? G.Stack : G.List, 14, Theme.Tint(b.Link.Source)), name.At(1),
-            W.Text($"{b.Link.Source.Label()} {b.Link.Kind} · {members.Count} tracks", 12, Theme.Secondary).At(2), (b.XmlWritten ? W.Pill("In rekordbox Inbox", G.Check, Theme.Green) : null)?.At(3)]);
+        var top = W.Grid_("auto,auto,auto,*,auto", colGap: 8, kids: [Arrow(open), W.Icon(b.Link.Kind == LinkKind.album ? G.Stack : G.List, 14, Theme.Tint(b.Link.Source)).At(1), name.At(2),
+            W.Text($"{b.Link.Source.Label()} {b.Link.Kind} · {members.Count} tracks", 12, Theme.Secondary).At(3), (b.XmlWritten ? W.Pill("In rekordbox Inbox", G.Check, Theme.Green) : null)?.At(4)]);
         var pills = W.Row(6, done > 0 ? W.Pill($"{done} downloaded", null, Theme.Green) : null, already > 0 ? W.Pill($"{already} already in library") : null,
-            working > 0 ? W.Pill($"{working} in progress", null, Theme.Accent) : null, attention > 0 ? W.Pill($"{attention} need attention", null, Theme.Orange) : null);
+            working > 0 ? W.Pill($"{working} in progress", null, Theme.Accent) : null, attention > 0 ? W.Pill($"{attention} need{(attention == 1 ? "s" : "")} attention", null, Theme.Orange) : null);
         var col = W.Col(6, top, W.Grid_("*,auto", kids: [pills, W.Text($"{finished} of {members.Count}", 11, Theme.Secondary, digits: true).At(1)]));
         foreach (var n in b.Notes) col.Children.Add(W.Grid_("auto,*", colGap: 4, kids: [W.Icon(G.Warning, 11, Theme.Orange), W.Wrap(n, 11, Theme.Orange).At(1)]));
         col.Children.Add(W.Bar(finished, members.Count, attention > 0));
@@ -407,7 +431,7 @@ sealed class Inspector : Grid
 
     public void Update(QueueItem? i)
     {
-        var s = i == null ? "" : $"{i.Id}|{i.Stage}|{i.Title}|{i.Subtitle}|{i.ArtworkURL}|{i.FailureStep}|{i.FinalPath}|{i.Decision?.GetHashCode()}|{(i.Stage == Stage.needsAttention ? i.Message : "")}";
+        var s = i == null ? "" : $"{i.Id}|{i.Stage}|{i.Title}|{i.Subtitle}|{i.ArtworkURL}|{i.FailureStep}|{i.FinalPath}|{i.Decision?.GetHashCode()}|{(i.Stage == Stage.needsAttention ? i.Message : "")}|{i.SearchingSources}|{i.Candidates?.GetHashCode()}|{i.Running}";
         if (s == sig) return;
         sig = s;
         scroll.Content = i == null ? null : Build(i);
@@ -432,34 +456,53 @@ sealed class Inspector : Grid
                 W.Grid_("auto,*", colGap: 6, kids: [W.Icon(G.Warning, 11, Theme.Orange).With(x => x.VerticalAlignment = VerticalAlignment.Top),
                     W.Wrap("Crate never replaces your file. If you add the copy and switch to it in rekordbox, it's a new file path, so its cues, loops, and analysis won't carry over.", 11, Theme.Orange).At(1)]),
                 QueueRow.Decision(i))));
-        if (i.Stage == Stage.needsAttention) s.Children.Add(Recovery_(i));
+        if (Flagged(i)) s.Children.Add(Recovery_(i));
         var buttons = W.Row(8, W.Button("Copy Diagnostics", () => Shell.Copy(i.Diagnostics)));
         if ((i.FinalPath ?? i.ExistingFile?.Path) is { } p) buttons.Children.Add(W.Button("Reveal in Explorer", () => Shell.Reveal(p)));
         s.Children.Add(buttons);
         return s;
     }
 
+    /// Needs attention, or held because a check failed: other sources can be tried.
+    internal static bool Flagged(QueueItem i) => i.Stage == Stage.needsAttention || i.Decision is PendingDecision.Verification;
+
+    internal static void SearchOn(string address, QueueItem i)
+    {
+        var q = $"{i.Metadata?.DisplayArtist} {i.Metadata?.TaggedTitle}".Trim();
+        Shell.OpenUrl(address + Uri.EscapeDataString(q.Length == 0 ? i.Link.Url : q));
+    }
+    internal const string Bandcamp = "https://bandcamp.com/search?q=", Beatport = "https://www.beatport.com/search?q=";
+
     static StackPanel Recovery_(QueueItem i)
     {
         var c = App.Window.Controller;
         var box = W.Col(8);
-        if (i.FailureStep is { } step) box.Children.Add(W.Text($"Reached step {step} of 6 in failure handling", 11, Theme.Secondary));
-        if (i.Decision is PendingDecision.PickCandidate pick)
+        if (i.FailureStep is { } step && i.Stage == Stage.needsAttention) box.Children.Add(W.Text($"Reached step {step} of 6 in failure handling", 11, Theme.Secondary));
+        // YouTube and SoundCloud are searched here; Bandcamp and Beatport open in your browser.
+        var search = W.Labeled(G.Search, "YouTube and SoundCloud", () => _ = c.FindSources(i), help: "Search YouTube and SoundCloud for this track and list what's found here");
+        search.IsEnabled = i.Metadata != null && !i.SearchingSources && !i.Running;
+        box.Children.Add(W.Row(6, search, W.Button("Bandcamp", () => SearchOn(Bandcamp, i), help: "Search Bandcamp in your browser"),
+            W.Button("Beatport", () => SearchOn(Beatport, i), help: "Search Beatport in your browser")).With(r => r.Margin = new Thickness(0, 0, 0, 2)));
+        if (i.SearchingSources) box.Children.Add(W.Row(6, W.Spinner(12), W.Text("Searching YouTube and SoundCloud…", 12, Theme.Secondary)));
+        var found = i.Candidates ?? (i.Decision as PendingDecision.PickCandidate)?.Candidates;
+        if (found is { Count: > 0 })
         {
-            foreach (var x in pick.Candidates)
+            foreach (var x in found)
                 box.Children.Add(W.Grid_("*,auto,auto", colGap: 6, kids: [W.Col(1, W.Text(x.Title).Help(x.Title), W.Text(Text.Dots(x.Origin, x.Channel, x.Duration is { } t ? Text.Clock(t) : null), 11, Theme.Secondary)),
-                    W.Button("Open", () => Shell.OpenUrl(x.Url), small: true).At(1), W.Button("Use", () => c.UseSource(x.Url, i), true, true).At(2)]));
-            if (i.Metadata?.Duration is { } d) box.Children.Add(W.Wrap($"The original is {Text.Clock(d)}. Closest length is listed first.", 11, Theme.Secondary));
+                    W.Button("Open", () => Shell.OpenUrl(x.Url), small: true).At(1), W.Button("Use", () => c.UseSource(x.Url, i), true, true).With(u => u.IsEnabled = !i.Running).At(2)]));
+            if (i.Metadata?.Duration is { } d) box.Children.Add(W.Wrap($"The original is {Text.Clock(d)}. The artist's own uploads come first, then the closest length.", 11, Theme.Secondary));
         }
-        else if (i.Metadata != null) box.Children.Add(W.Labeled(G.Search, "Search YouTube for Sources", () => _ = c.FindSources(i)));
+        else if (found != null && !i.SearchingSources) box.Children.Add(W.Text("Nothing found on YouTube or SoundCloud.", 12, Theme.Secondary));
         var field = new TextBox { PlaceholderText = "Paste any link to use instead", FontSize = 13 };
         var use = W.Button("Use Link", Use);
         use.IsEnabled = false;
         void Use() { if (field.Text.Length > 0) c.UseSource(field.Text, i); }
-        field.TextChanged += (_, _) => use.IsEnabled = field.Text.Length > 0;
+        field.TextChanged += (_, _) => use.IsEnabled = field.Text.Length > 0 && !i.Running;
         field.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; Use(); } };
         box.Children.Add(W.Grid_("*,auto", colGap: 8, kids: [field, use.At(1)]));
-        return W.Group("Find another source", box);
+        if (i.Stage == Stage.needsAttention)
+            box.Children.Add(W.Button("Resolve", () => c.Resolve(i), help: "You've dealt with this track yourself: take it off the list").With(r => r.HorizontalAlignment = HorizontalAlignment.Left));
+        return W.Group("Search other sources", box);
     }
 }
 
@@ -467,7 +510,7 @@ sealed class AttentionScreen : Screen
 {
     readonly RowList list = new(true);
     readonly StackPanel empty = W.TopMessage("All clear", G.Check, "Tracks Crate couldn't finish show up here.");
-    readonly Border inspector = new() { Width = 360, BorderBrush = Theme.Divider, BorderThickness = new Thickness(1, 0, 0, 0) };
+    readonly SidePanel inspector;
     readonly Inspector inspect;
     readonly StackPanel actions;
     readonly Button update, copy;
@@ -481,7 +524,7 @@ sealed class AttentionScreen : Screen
         Children.Add(list);
         Children.Add(empty);
         inspect = new Inspector(() => { selected = null; list.Select(null); Refresh(); });
-        inspector.Child = inspect;
+        inspector = new SidePanel(inspect);
         Children.Add(inspector.At(1));
         list.Selected += k => { selected = k; Refresh(); };
         update = W.Button(W.Row(6, W.Icon(G.Sync), updateText), () => _ = C.UpdateEngines(), help: "Upgrade spotDL, scdl and yt-dlp in Crate's environment");
@@ -492,12 +535,6 @@ sealed class AttentionScreen : Screen
     public override string Title => "Needs attention";
     public override UIElement? Actions => actions;
 
-    static void SearchOn(string address, QueueItem i)
-    {
-        var q = $"{i.Metadata?.DisplayArtist} {i.Metadata?.TaggedTitle}".Trim();
-        Shell.OpenUrl(address + Uri.EscapeDataString(q.Length == 0 ? i.Link.Url : q));
-    }
-
     public override void Refresh()
     {
         var items = C.AttentionItems;
@@ -506,14 +543,16 @@ sealed class AttentionScreen : Screen
         copy.IsEnabled = items.Count > 0;
         empty.Show(items.Count == 0);
         list.Show(items.Count > 0);
-        list.Update(items.Select(i => new Row(i.Id.ToString(), $"{i.Title}|{i.Subtitle}|{i.Message}|{i.FailureStep}|{i.Decision?.GetHashCode()}", () =>
+        list.Update(items.Select(i => new Row(i.Id.ToString(), $"{i.Title}|{i.Subtitle}|{i.Message}|{i.FailureStep}|{i.Decision?.GetHashCode()}|{i.SearchingSources}|{i.Candidates?.Count}", () =>
         {
             var text = W.Col(2, W.Text(i.Title, 13, bold: true), W.Text(i.Subtitle, 13, Theme.Secondary), W.Text(i.Message, 11, Theme.Secondary, lines: 2));
             if (i.FailureStep is { } n) text.Children.Add(W.Text($"Step {n} of 6", 11, Theme.Tertiary));
-            var pill = i.Decision is PendingDecision.PickCandidate p ? W.Pill($"{p.Candidates.Count} sources", G.List, Theme.Accent) : null;
-            return W.Grid_("auto,*,auto,auto", colGap: 12, kids: [W.Art(i.Metadata?.ArtworkURL, 44), text.At(1), pill?.At(2), W.MoreButton(() => W.Menu(
-                W.Item("Retry", () => C.Retry(i, true)), W.Item("Search YouTube for Sources", () => _ = C.FindSources(i)), new MenuFlyoutSeparator(),
-                W.Item("Search Bandcamp", () => SearchOn("https://bandcamp.com/search?q=", i)), W.Item("Search Beatport", () => SearchOn("https://www.beatport.com/search?q=", i)))).At(3)]);
+            int sources = (i.Candidates ?? (i.Decision as PendingDecision.PickCandidate)?.Candidates)?.Count ?? 0;
+            FrameworkElement? pill = i.SearchingSources ? W.Row(6, W.Spinner(12), W.Text("Searching…", 12, Theme.Secondary)) : sources > 0 ? W.Pill($"{sources} sources", G.List, Theme.Accent) : null;
+            return W.Grid_("auto,*,auto,auto,auto", colGap: 12, kids: [W.Art(i.Metadata?.ArtworkURL, 44), text.At(1), pill?.At(2),
+                W.Button("Resolve", () => C.Resolve(i), small: true, help: "You've dealt with this track yourself: take it off the list").At(3), W.MoreButton(() => W.Menu(
+                W.Item("Retry", () => C.Retry(i, true)), W.Item("Search YouTube and SoundCloud", () => _ = C.FindSources(i)), new MenuFlyoutSeparator(),
+                W.Item("Search Bandcamp", () => Inspector.SearchOn(Inspector.Bandcamp, i)), W.Item("Search Beatport", () => Inspector.SearchOn(Inspector.Beatport, i)))).At(4)]);
         }) { Menu = () => QueueScreen.Menu(i), Padding = new Thickness(16, 6, 16, 6) }).ToList());
         var item = selected == null ? null : C.Items.FirstOrDefault(i => i.Id.ToString() == selected);
         if (item == null) selected = null;

@@ -115,7 +115,7 @@ sealed class UpgradesScreen : Screen
         {
             if (setting || auto.IsOn == S.AutoReplace) return;
             if (!auto.IsOn) { S.AutoReplace = false; return; }
-            if (await Ask.Confirm("Replace files automatically while scanning?", "Each upgrade the scan finds is checked (same length and same audio fingerprint as yours). If it passes, it replaces your file right away, and your old file goes to the Recycle Bin. Every replacement is listed here and logged.\n\nrekordbox: when the file type changes (MP3 to M4A), cues, loops, beat grids and play history on that track won't carry over.", "Turn On Auto-replace")) S.AutoReplace = true;
+            if (await Ask.Confirm("Replace files automatically while scanning?", "Each upgrade the scan finds is checked (same length and the same audio as yours). If it passes, it replaces your file right away, and your old file goes to the Recycle Bin. Every replacement is listed here and logged.\n\nrekordbox: when the file type changes (MP3 to M4A), cues, loops, beat grids and play history on that track won't carry over.", "Turn On Auto-replace")) S.AutoReplace = true;
             else { setting = true; auto.IsOn = false; setting = false; }
         };
         s.Children.Add(W.Row(10, W.Text("Auto-replace"), auto).Help("Replace each upgrade as soon as the scan finds it, with the same checks as Replace"));
@@ -132,7 +132,7 @@ sealed class UpgradesScreen : Screen
     async void AskAll()
     {
         int n = Pending;
-        if (await Ask.Confirm($"Replace {n} files?", "Each file is checked first (same length and same audio fingerprint as yours). Files that pass get your tags and artwork, and the old file goes to the Recycle Bin. Files that fail a check are left alone.\n\nrekordbox: when the file type changes (MP3 to M4A), it's a new file path, so cues, loops, beat grids and play history on those tracks won't carry over.", $"Replace {n} Files")) S.ReplaceAll();
+        if (await Ask.Confirm($"Replace {n} files?", "Each file is checked first (same length and the same audio as yours). Files that pass get your tags and artwork, and the old file goes to the Recycle Bin. Files that fail a check are left alone.\n\nrekordbox: when the file type changes (MP3 to M4A), it's a new file path, so cues, loops, beat grids and play history on those tracks won't carry over.", $"Replace {n} Files")) S.ReplaceAll();
     }
 
     static async void AskReplace(UpgradeCandidate c)
@@ -159,7 +159,7 @@ sealed class UpgradesScreen : Screen
             listen.IsEnabled = d.IsPrimaryButtonEnabled = t.Length == 0 || Link(t) != null;
         };
         var body = W.Col(14, W.Grid_("auto,*", colGap: 6, kids: [W.Icon(G.Warning, 13, Theme.Orange).With(i => i.VerticalAlignment = VerticalAlignment.Top), W.Wrap(c.Message ?? "The new audio didn't pass the checks.", 13, Theme.Orange).At(1)]),
-            W.Wrap($"This skips the length and fingerprint match, so you may get a different recording. Crate downloads and checks the new file first, copies your tags and artwork, then moves {Path.GetFileName(c.Path)} to the Recycle Bin."),
+            W.Wrap($"This skips the length and audio match, so you may get a different recording. Crate downloads and checks the new file first, copies your tags and artwork, then moves {Path.GetFileName(c.Path)} to the Recycle Bin."),
             W.Wrap("rekordbox: cues, loops, beat grids and play history may not carry over or line up.", 13, Theme.Secondary),
             W.Grid_("*,auto", colGap: 8, kids: [source, listen.At(1)]), field);
         body.Width = 432;

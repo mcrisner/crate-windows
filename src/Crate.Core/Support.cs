@@ -32,7 +32,9 @@ public static class Paths
     public static string Staging => Path.Combine(AppData, "staging");
     public static string Scripts => Path.Combine(AppData, "scripts");
 
-    public static string DefaultLibrary => Path.Combine(Home, "Music", "library");
+    public static string DefaultLibrary => Path.Combine(Home, "Music", "crate");
+    /// The default before 0.1.2. Installs that used it keep it.
+    public static string OldDefaultLibrary => Path.Combine(Home, "Music", "library");
     public static string RekordboxXml => Path.Combine(Home, "Music", "rekordbox-import.xml");
 
     public static string? Tool(string name)
@@ -124,7 +126,17 @@ public static class AppSettings
     static double Num(string key, double fallback) => double.TryParse(Get(key), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v != 0 ? v : fallback;
     static void Num(string key, double v, bool _) => Set(key, v.ToString(CultureInfo.InvariantCulture));
 
-    public static string LibraryFolder { get => Get("libraryFolder") ?? Paths.DefaultLibrary; set => Set("libraryFolder", value); }
+    public static string LibraryFolder
+    {
+        get
+        {
+            if (Get("libraryFolder") is { } f) return f;
+            // An install from before 0.1.2 (it has an index) that used the old default keeps its folder.
+            if (File.Exists(Paths.IndexDB) && Directory.Exists(Paths.OldDefaultLibrary)) { Set("libraryFolder", Paths.OldDefaultLibrary); return Paths.OldDefaultLibrary; }
+            return Paths.DefaultLibrary;
+        }
+        set => Set("libraryFolder", value);
+    }
     public static string? CookiesFile { get { var s = Get("cookiesFile"); return string.IsNullOrEmpty(s) ? null : s; } set => Set("cookiesFile", value); }
     public static string? ExistingCookies => CookiesFile is { } c && File.Exists(c) ? c : null;
     /// Fixed: no longer a setting. A value saved by an older version is ignored.
@@ -135,7 +147,6 @@ public static class AppSettings
     public static string Label(OpusFallback f) => f == OpusFallback.aiff ? "AIFF (lossless container)" : "M4A (AAC 256 kbps)";
     /// Check the artist's SoundCloud for a better-sounding upload before using spotDL's YouTube Music match.
     public static bool PreferBestQuality { get => Get("preferBestQuality") != "false"; set => Set("preferBestQuality", value ? "true" : "false"); }
-    /// Seconds between files in an Upgrades scan.
     /// Seconds between Upgrades lookups. Fixed: no longer a setting.
     public static double ScanPause => 1;
     /// Seconds within which two same-name tracks count as the same recording.
@@ -275,7 +286,7 @@ public static class Text
     public static string F0(double d) => d.ToString("0", CultureInfo.InvariantCulture);
     public static string F1(double d) => d.ToString("0.0", CultureInfo.InvariantCulture);
     public static string Time(DateTime d) => d.ToString("t");
-    public static string Tracks(int n) => n == 1 ? "1 track indexed" : $"{n:N0} tracks indexed";
+    public static string Tracks(int n) => n == 1 ? "1 track" : $"{n:N0} tracks";
     public static string Dots(params string?[] parts) => string.Join(" · ", parts.Where(p => !string.IsNullOrEmpty(p)));
 }
 

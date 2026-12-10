@@ -5,7 +5,25 @@ using System.Text.RegularExpressions;
 namespace Crate.Core;
 
 /// The file, and the audio URL the engine actually downloaded.
-public sealed record DownloadResult(string File, string? MatchedURL);
+public sealed record DownloadResult(string File, string? MatchedURL)
+{
+    /// Where the audio itself came from, for History.
+    public static string Origin(string? url, SourceKind fallback)
+    {
+        if (url != null && Uri.TryCreate(url, UriKind.Absolute, out var u))
+        {
+            var h = u.Host.ToLowerInvariant();
+            if (h.StartsWith("music.youtube", StringComparison.Ordinal)) return "YouTube Music";
+            if (h.Contains("youtube", StringComparison.Ordinal) || h == "youtu.be") return "YouTube";
+            if (h.Contains("soundcloud", StringComparison.Ordinal)) return "SoundCloud";
+            if (h.Contains("bandcamp", StringComparison.Ordinal)) return "Bandcamp";
+            if (h.Contains("beatport", StringComparison.Ordinal)) return "Beatport";
+            return h.StartsWith("www.", StringComparison.Ordinal) ? h[4..] : h;
+        }
+        // spotDL's default match for Spotify and Apple Music tracks.
+        return fallback is SourceKind.spotify or SourceKind.appleMusic ? "YouTube Music" : fallback.Label();
+    }
+}
 
 public static class Downloaders
 {
@@ -103,8 +121,17 @@ public static class QualityScout
 
     public static async Task<Pick?> Search(TrackMetadata m, int? baseline, int margin, bool trustArtists, ProcessHandle? handle, Action<string> log)
     {
-        if (m.Duration is not { } duration) return null;
         int ceiling = baseline ?? YouTubeMusicCeiling;
+        if (await Best(m, trustArtists, handle, log) is not { } pick) return null;
+        if (pick.Score >= ceiling + margin) { log($"Quality: {pick.Label} from the artist's SoundCloud beats {ceiling} kbps; using it"); return pick; }
+        log($"Quality: SoundCloud upload is {pick.Label}; not better than {ceiling} kbps");
+        return null;
+    }
+
+    /// The best format of the artist's own SoundCloud upload of this track, whatever its quality.
+    public static async Task<Pick?> Best(TrackMetadata m, bool trustArtists, ProcessHandle? handle, Action<string> log)
+    {
+        if (m.Duration is not { } duration) return null;
         var wanted = Normalizer.Keys(m.Title, m.Artists, trustArtists);
         var tokens = Normalizer.ArtistTokens(m.Artists);
         var q = $"{m.Artists.FirstOrDefault() ?? m.DisplayArtist} {m.TaggedTitle}";
@@ -114,11 +141,7 @@ public static class QualityScout
         if (best.Str("url") is not { } url) { log("Quality: no official SoundCloud upload found"); return null; }
         var d = await ProcessRunner.RunChecked(Paths.Python, Engines.YtDlp("-J", "--no-warnings", url), handle: handle).ConfigureAwait(false);
         if (Json.Obj(d.Stdout) is not { } info || info["formats"] is not JsonArray) throw ResolveError.Engine("SoundCloud gave no formats for this track");
-        var pick = BestFormat(info, info.Str("webpage_url") ?? url);
-        if (pick == null) return null;
-        if (pick.Score >= ceiling + margin) { log($"Quality: {pick.Label} from the artist's SoundCloud beats {ceiling} kbps; using it"); return pick; }
-        log($"Quality: SoundCloud upload is {pick.Label}; not better than {ceiling} kbps");
-        return null;
+        return BestFormat(info, info.Str("webpage_url") ?? url);
     }
 
     /// Length within 3 s, uploader is one of the artists, and the title (with its version label) matches.
@@ -170,9 +193,28 @@ public static class Recovery
             }
             catch { }
         var list = entries.Where(e => e.Str("id") != null).DistinctBy(e => e.Str("id"));
-        if (m.Duration is { } d) list = list.OrderBy(e => Math.Abs((e.Dbl("duration") ?? 1e9) - d));
+        // Uploads from the artist's own channel first, then closest length.
+        var artist = Normalizer.ArtistTokens(m.Artists);
+        bool Own(JsonObject e)
+        {
+            var ch = (e.Str("channel") ?? e.Str("uploader") ?? "").Replace(" - Topic", "").Replace("VEVO", "");
+            return ch.Length > 0 && Normalizer.ArtistTokens([ch]).Overlaps(artist);
+        }
+        list = list.OrderByDescending(Own).ThenBy(e => m.Duration is { } d ? Math.Abs((e.Dbl("duration") ?? 1e9) - d) : 0);
         return list.Take(limit).Select(e => new Candidate(e.Str("title") ?? e.Str("id")!, e.Str("channel") ?? e.Str("uploader") ?? "", e.Dbl("duration"),
             "https://www.youtube.com/watch?v=" + e.Str("id"), "YouTube")).ToList();
+    }
+
+    /// SoundCloud uploads of the track, the artist's own first, then closest length.
+    public static async Task<List<Candidate>> SoundCloudCandidates(TrackMetadata m, int limit = 5)
+    {
+        SearchResults r;
+        try { r = await SoundCloudSearch.Run($"{m.Artists.FirstOrDefault() ?? m.DisplayArtist} {m.TaggedTitle}", CancellationToken.None).ConfigureAwait(false); }
+        catch (Exception e) when (e is not OperationCanceledException) { return []; }
+        var artist = Normalizer.ArtistTokens(m.Artists);
+        double d = m.Duration ?? 0;
+        return r.Songs.OrderByDescending(t => Normalizer.ArtistTokens(t.Artists).Overlaps(artist)).ThenBy(t => m.Duration == null ? 0 : Math.Abs((t.Duration ?? 1e9) - d))
+            .Take(limit).Select(t => new Candidate(t.TaggedTitle, t.DisplayArtist, t.Duration, t.SourceURL, "SoundCloud")).ToList();
     }
 
     internal static async Task<JsonObject?> OdesliLinks(string url, CancellationToken ct = default)

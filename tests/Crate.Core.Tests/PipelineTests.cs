@@ -96,7 +96,7 @@ public class QueueTests : TempTest
         AppSettings.Set("durationTolerance", "0.2");
         Assert.Equal(1, AppSettings.DurationTolerance);
     }
-    [Fact] public void IndexedCountWording() => Assert.Equal(("1 track indexed", "2 tracks indexed"), (Text.Tracks(1), Text.Tracks(2)));
+    [Fact] public void IndexedCountWording() => Assert.Equal(("1 track", "1,200 tracks"), (Text.Tracks(1), Text.Tracks(1200)));
     [Fact] public void ClearKeepsBatchMembersAndOrder()
     {
         var c = new QueueController();
@@ -173,9 +173,29 @@ public class QueueTests : TempTest
         var m = new TrackMetadata { Title = "T", Artists = ["A"], Duration = 200 };
         var tags = new TagRecord { Title = "T", Artist = "A", Comment = "c" };
         string? V(double d, int kbps = 160) => QueueController.Verify(m, new AudioProbe("aac", kbps * 1000, 44100, null, d), tags, "c", []);
+        // Default tolerance 10 s, either way.
         Assert.Null(V(202));
-        Assert.Contains("wrong match", V(210));
+        Assert.Null(V(194));
+        Assert.Null(V(210));
+        Assert.Contains("wrong match", V(211));
+        Assert.Contains("wrong match", V(189));
+        AppSettings.DurationTolerance = 3;
+        Assert.Contains("wrong match", V(194));
         Assert.Contains("preview", V(30));
+        // A source you picked is kept, flagged, without asking.
+        var flags = new List<string>();
+        Assert.Null(QueueController.Verify(m, new AudioProbe("aac", 160_000, 44100, null, 230), tags, "c", flags, chosen: true));
+        Assert.Contains(flags, f => f.StartsWith("Length off", StringComparison.Ordinal));
+    }
+    [Fact] public void HistorySaysWhereTheAudioCameFrom()
+    {
+        Assert.Equal("YouTube Music", DownloadResult.Origin("https://music.youtube.com/watch?v=x", SourceKind.spotify));
+        Assert.Equal("YouTube", DownloadResult.Origin("https://www.youtube.com/watch?v=x", SourceKind.spotify));
+        Assert.Equal("SoundCloud", DownloadResult.Origin("https://soundcloud.com/a/b", SourceKind.soundcloud));
+        Assert.Equal("YouTube Music", DownloadResult.Origin(null, SourceKind.appleMusic));
+        Assert.Equal("SoundCloud AAC 160", new HistoryEntry { DownloadedFrom = "SoundCloud AAC 160", Source = SourceKind.spotify }.SourceName);
+        Assert.Equal("Already had", new HistoryEntry { Stage = Stage.alreadyInLibrary }.SourceName);
+        Assert.Equal("Spotify", new HistoryEntry { Stage = Stage.ready, Source = SourceKind.spotify }.SourceName);
     }
 }
 
@@ -296,6 +316,18 @@ public class UpgradeScannerTests : TempTest
         Assert.Equal(["a"], searched);
         await Scan(s, true);
         Assert.Equal(["a", "up"], searched);
+    }
+    [Fact] public async Task ScanKeepsGoingPastFindsAndFailures()
+    {
+        File_("up1.mp3"); File_("x.mp3"); File_("up2.mp3"); File_("y.mp3");
+        var s = Make();
+        var find = s.Find;
+        // A timeout on one file looks like a cancellation; only Stop Scan may end the scan.
+        s.Find = (m, a, b, h) => m.Title == "x" ? throw new TaskCanceledException("timed out") : find(m, a, b, h);
+        await Scan(s);
+        Assert.Equal((4, 4), (s.Scanned, s.Total));
+        Assert.Equal(["up1", "up2"], s.Found.Select(c => c.Title).Order());
+        Assert.Contains("y", searched);
     }
     [Fact] public async Task IgnoredOnlyOnRescanEverything()
     {

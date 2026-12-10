@@ -372,6 +372,7 @@ sealed class RowList : Grid
     readonly ListView list = new() { IsItemClickEnabled = true, ItemTemplate = template, ItemContainerTransitions = new TransitionCollection() };
     readonly ObservableCollection<Box> boxes = [];
     bool updating;
+    string? picked;
 
     public event Action<string?>? Selected;
 
@@ -383,7 +384,14 @@ sealed class RowList : Grid
         list.ItemsSource = boxes;
         list.ContainerContentChanging += (_, e) => { if (e.InRecycleQueue) Clear(e.ItemContainer); else if (e.Item is Box b) Fill(e.ItemContainer, b); };
         list.ItemClick += (_, e) => (e.ClickedItem as Box)?.Row.Click?.Invoke();
-        list.SelectionChanged += (_, _) => { if (!updating) Selected?.Invoke((list.SelectedItem as Box)?.Row.Key); };
+        list.SelectionChanged += (_, _) =>
+        {
+            if (updating) return;
+            // A group heading toggles; it never becomes the selection.
+            if (list.SelectedItem is Box { Row.Heading: true }) { Select(picked); return; }
+            picked = (list.SelectedItem as Box)?.Row.Key;
+            Selected?.Invoke(picked);
+        };
         list.ContextRequested += OnMenu;
         Children.Add(list);
     }
@@ -417,7 +425,8 @@ sealed class RowList : Grid
         b.Padding = box.Row.Padding;
         b.BorderBrush = Theme.Divider;
         b.BorderThickness = new Thickness(0, 0, 0, box.Row.Heading ? 0 : 1);
-        c.IsHitTestVisible = !box.Row.Heading;
+        // Headings you can click (to fold a group) take the pointer; the rest don't.
+        c.IsHitTestVisible = !box.Row.Heading || box.Row.Click != null;
         c.IsTabStop = !box.Row.Heading;
     }
 
@@ -450,7 +459,54 @@ sealed class RowList : Grid
         finally { updating = false; }
     }
 
-    public void Select(string? key) { updating = true; list.SelectedItem = boxes.FirstOrDefault(b => b.Row.Key == key); updating = false; }
+    public void Select(string? key) { updating = true; picked = key; list.SelectedItem = boxes.FirstOrDefault(b => b.Row.Key == key); updating = false; }
+}
+
+/// The details panel on the right. Drag its left edge to resize it; the width is
+/// remembered and shared by Queue and Needs attention.
+sealed class SidePanel : Grid
+{
+    sealed class Grip : Grid { public Grip() => ProtectedCursor = Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.SizeWestEast); }
+
+    const double Min = 300, Max = 900;
+    static double Saved => double.TryParse(AppSettings.Get("inspectorWidth"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var w) ? Math.Clamp(w, Min, Max) : 360;
+
+    public SidePanel(UIElement child)
+    {
+        Width = Saved;
+        Children.Add(new Border { BorderBrush = Theme.Divider, BorderThickness = new Thickness(1, 0, 0, 0), Child = child });
+        var grip = new Grip { Width = 6, HorizontalAlignment = HorizontalAlignment.Left, Background = Theme.Clear };
+        Children.Add(grip);
+        bool dragging = false;
+        double startX = 0, startW = 0;
+        grip.PointerEntered += (_, _) => grip.Background = Theme.Divider;
+        grip.PointerExited += (_, _) => { if (!dragging) grip.Background = Theme.Clear; };
+        grip.PointerPressed += (_, e) =>
+        {
+            dragging = grip.CapturePointer(e.Pointer);
+            startX = e.GetCurrentPoint(null).Position.X;
+            startW = ActualWidth;
+            e.Handled = true;
+        };
+        grip.PointerMoved += (_, e) =>
+        {
+            if (!dragging) return;
+            // The list keeps at least 360 px.
+            double room = Parent is FrameworkElement p ? p.ActualWidth - 360 : Max;
+            Width = Math.Clamp(startW - (e.GetCurrentPoint(null).Position.X - startX), Min, Math.Max(Min, Math.Min(Max, room)));
+        };
+        void End()
+        {
+            if (!dragging) return;
+            dragging = false;
+            grip.Background = Theme.Clear;
+            AppSettings.Set("inspectorWidth", Width.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        grip.PointerReleased += (_, e) => { grip.ReleasePointerCapture(e.Pointer); End(); };
+        grip.PointerCaptureLost += (_, _) => End();
+        // Another screen may have resized it meanwhile.
+        Loaded += (_, _) => Width = Saved;
+    }
 }
 
 /// Explorer, the clipboard, the browser.

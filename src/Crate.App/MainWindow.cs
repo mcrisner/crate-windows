@@ -193,7 +193,7 @@ public sealed class MainWindow : Window
         Badge("attention", c.Items.Count(i => i.Stage == Stage.needsAttention));
         Badge("upgrades", c.Upgrades.Candidates.Count(u => u.Status == UpgradeStatus.found));
         folderName.Text = Path.GetFileName(AppSettings.LibraryFolder.TrimEnd('\\', '/'));
-        folderStatus.Text = string.Join("\n", new[] { c.IndexStatus, c.FingerprintStatus }.Where(s => s != null));
+        folderStatus.Text = c.IndexStatus;
         UpdateBar();
         Current?.Refresh();
         Header();
